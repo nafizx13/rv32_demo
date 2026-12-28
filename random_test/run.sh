@@ -1,0 +1,24 @@
+#!/bin/bash
+# Usage: random_test/run.sh [FIRST_SEED] [LAST_SEED] [MAX_CYCLES] [+wave]
+# Runs random programs on the CPU and on the Python model, and stops at the
+# first difference. All output files go to build/random/.
+FIRST=${1:-1}; LAST=${2:-20}; MAX=${3:-5000}; WAVE=$4
+ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+MODEL=$ROOT/random_test/rv32_model.py
+mkdir -p "$ROOT/build/random" && cd "$ROOT/build/random" || exit 1
+
+(cd "$ROOT/rtl" && iverilog -g2012 -s rv32_top_tb -o ../build/random/sim.out \
+  $(cat files.f) ../random_test/rv32_top_tb.sv) || exit 1
+
+TOTAL=0
+for SEED in $(seq "$FIRST" "$LAST"); do
+  N=$(python3 -B "$MODEL" gen "$SEED" "$MAX") || exit 1
+  rm -f actual.txt
+  vvp sim.out +max="$MAX" $WAVE > sim.log 2>&1
+  if ! python3 -B "$MODEL" check; then
+    echo "FAIL: seed $SEED. See program.hex, expected.txt and actual.txt in build/random/"
+    exit 1
+  fi
+  TOTAL=$((TOTAL + N))
+done
+echo "PASS: seeds $FIRST to $LAST, $TOTAL instructions, no differences"

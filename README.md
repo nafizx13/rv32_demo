@@ -1,0 +1,126 @@
+# RV32I CPU
+
+A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan is
+to grow it into a small SoC with an AHB-Lite and APB bus.
+
+**Status: Stage 1 is finished.** The single-cycle CPU runs all 37 main RV32I
+instructions, plus `fence`.
+
+## Start
+
+Install the tools on Ubuntu or WSL:
+
+    sudo apt install make iverilog verilator python3 llvm gtkwave
+
+Tested with Icarus Verilog 12.0, Verilator 5.020 and Python 3. Older versions of
+Icarus may not accept all of the SystemVerilog used here.
+
+Then, in this folder:
+
+    make all        # lint and every test, about 10 seconds
+    claude          # start Claude Code; it reads CLAUDE.md by itself
+
+`make all` must end with `ALL PASSED`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `make lint` | Checks the RTL with Verilator |
+| `make test` | Runs `programs/full_test.hex` with all the checkers |
+| `make test HEX=programs/basic_test.hex` | Runs another program |
+| `make unit` | Runs the register file and ALU testbenches |
+| `make random SEEDS=1000` | Runs random programs, compared with a Python model |
+| `make wave` | Runs the test and opens the waveform in GTKWave |
+| `make hex SRC=programs/x.s` | Turns assembly into `programs/x.hex` |
+| `make synth` | LUT and flop count. Needs `yosys` and [sv2v](https://github.com/zachjs/sv2v) |
+| `make clean` | Deletes `build/` |
+
+Logs and waveforms go to `build/`. The full log of a test is `build/test.log`.
+
+## Files
+
+    rtl/              The CPU. files.f lists the files in compile order
+    tb/testbench.sv   Self-checking testbench, works with any program
+    tb/unit/          Small testbenches for the register file and the ALU
+    programs/         Test programs: .s is the source, .hex is generated from it
+    random_test/      Random program generator and Python model of RV32I
+    tools/make_hex.py Assembly to commented hex
+    eda_playground/   design.sv for edaplayground.com
+    CLAUDE.md         Project rules and design decisions for Claude Code
+
+## How the CPU works
+
+Every instruction does all of this in one clock cycle:
+
+    PC -> rv32_imem -> rv32_instruction_decoder -> control signals
+                    -> rv32_regfile (rs1, rs2) -> rv32_branch_unit -> next PC
+                    -> rv32_imm_gen (constant)
+                          -> rv32_alu -> rv32_dmem -> write-back mux -> rd
+
+| Module | Job |
+| --- | --- |
+| `rv32_pkg` | Opcodes and control codes used by several modules |
+| `standard_macros` | `dff`, `mux`, `decoder_w_en`, `rom`, `ram` |
+| `rv32_regfile` | Registers x0 to x31 |
+| `rv32_alu` | Ten operations; also calculates addresses and jump targets |
+| `rv32_imm_gen` | Builds the 32-bit constant from the instruction |
+| `rv32_instruction_decoder` | Sets every control signal |
+| `rv32_branch_unit` | Decides whether to jump |
+| `rv32_imem` | Program memory, 4 KB |
+| `rv32_dmem` | Data memory, 4 KB: bytes, halfwords and words |
+| `rv32_core` | PC, muxes and wires: the CPU without its memories |
+| `rv32_top` | The core and the two memories |
+
+Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
+
+## Test results
+
+- `full_test.hex`: 362 cycles, 17,716 checks, 0 errors. Uses all 37 instructions
+- Random test: 1,000 programs, 403,215 instructions, no differences
+- `full_test.hex` found all 45 bugs that were planted in the CPU on purpose
+- Synthesis for Xilinx 7-series with Yosys: 1,637 LUTs and 1,024 flops for
+  `rv32_core`, no latches
+
+Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware.
+
+## Known limits
+
+- Misaligned loads and stores are not detected. The lowest address bits are ignored
+- `ecall`, `ebreak`, CSR and M instructions are illegal until Stage 3
+- An illegal instruction changes nothing, sets `illegal` = 1, and the CPU goes on
+- Addresses above 4 KB wrap around
+- Memory reads take no clock cycle. Real block RAM needs one, so this changes in Stage 2
+
+## Write your own program
+
+1. Copy `programs/basic_test.s` and change it. It must end with `stop: jal x0, stop`.
+2. `make hex SRC=programs/my_test.s`
+3. `make test HEX=programs/my_test.hex`
+
+The testbench calculates the correct results by itself, so it needs no changes. The
+coverage report shows which instructions the program did not use.
+
+## EDA Playground
+
+Paste `eda_playground/design.sv` and `tb/testbench.sv` into the two panes. Then add
+all the `.sv` files from `rtl/`, and one program renamed to `program.hex`. Choose the
+newest Icarus Verilog with `-g2012`.
+
+## Roadmap
+
+| Stage | Goal |
+| --- | --- |
+| 1. Single-cycle CPU | **Done** |
+| 2. Five-stage pipeline | Forwarding, stalls, flushes, one-cycle memories |
+| 3. Traps and M | CSRs, exceptions, interrupts, multiply, divide, official tests |
+| 4. SoC | AHB-Lite bus, AHB-to-APB bridge, APB peripherals |
+| 5. Finish | Full verification and FPGA |
+
+## Other documents (private links)
+
+- [RV32IM core specification](https://claude.ai/artifact/29wZkA7gHzgR4ypQosNgoT).
+  Section 2.7 is out of date: x1 to x31 are now reset to 0
+- [RV32IM instruction summary](https://claude.ai/artifact/H1jx8MFcS96kMKXHt6YTyP)
+- [Block diagram](https://claude.ai/artifact/6EZdBhXAyF75x5YVS4MAZ4). It still shows
+  the last blocks as "to build"

@@ -1,0 +1,65 @@
+//------------------------------------------------------------------------------
+// Block       : rv32_top
+// Type        : Structural, wires only
+// Instantiates: rv32_core, rv32_imem, rv32_dmem
+// Description :
+//   Connects the CPU to its instruction and data memories. The program starts
+//   when rst_n goes to 1.
+//   pc and illegal are outputs so that the CPU can be watched from outside.
+//------------------------------------------------------------------------------
+module rv32_top # (
+  parameter IMEM_WORD_ADDR_WIDTH = 10,
+  parameter DMEM_WORD_ADDR_WIDTH = 10,
+  parameter INIT_FILE            = "program.hex"
+)(
+  input  logic        clk,    // Clock
+  input  logic        rst_n,  // Active-low asynchronous reset
+  output logic [31:0] pc,     // Address of the current instruction
+  output logic        illegal // Current instruction is not valid
+);
+
+  logic [31:0] imem_instr;
+  logic        dmem_read;
+  logic        dmem_write;
+  logic [2:0]  dmem_funct3;
+  logic [31:0] dmem_addr;
+  logic [31:0] dmem_store_data;
+  logic [31:0] dmem_load_data;
+
+  rv32_core # (
+    .RESET_PC ( 32'h0000_0000 )
+  ) u_core (
+    .clk             ( clk                   ),
+    .rst_n           ( rst_n                 ),
+    .imem_addr       ( pc[31:0]              ),
+    .imem_instr      ( imem_instr[31:0]      ),
+    .dmem_read       ( dmem_read             ),
+    .dmem_write      ( dmem_write            ),
+    .dmem_funct3     ( dmem_funct3[2:0]      ),
+    .dmem_addr       ( dmem_addr[31:0]       ),
+    .dmem_store_data ( dmem_store_data[31:0] ),
+    .dmem_load_data  ( dmem_load_data[31:0]  ),
+    .illegal         ( illegal               )
+  );
+
+  rv32_imem # (
+    .WORD_ADDR_WIDTH ( IMEM_WORD_ADDR_WIDTH ),
+    .INIT_FILE       ( INIT_FILE            )
+  ) u_imem (
+    .addr  ( pc[31:0]         ),
+    .instr ( imem_instr[31:0] )
+  );
+
+  rv32_dmem # (
+    .WORD_ADDR_WIDTH ( DMEM_WORD_ADDR_WIDTH )
+  ) u_dmem (
+    .clk        ( clk                   ),
+    .mem_read   ( dmem_read             ),
+    .mem_write  ( dmem_write            ),
+    .funct3     ( dmem_funct3[2:0]      ),
+    .addr       ( dmem_addr[31:0]       ),
+    .store_data ( dmem_store_data[31:0] ),
+    .load_data  ( dmem_load_data[31:0]  )
+  );
+
+endmodule

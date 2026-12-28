@@ -1,0 +1,11 @@
+rv32_pkg.sv
+standard_macros.sv
+rv32_regfile.sv
+rv32_alu.sv
+rv32_imm_gen.sv
+rv32_instruction_decoder.sv
+rv32_branch_unit.sv
+rv32_imem.sv
+rv32_dmem.sv
+rv32_core.sv
+rv32_top.sv
