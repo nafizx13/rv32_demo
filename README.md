@@ -47,6 +47,7 @@ Logs and waveforms go to `build/`. The full log of a test is `build/test.log`.
     random_test/      Random program generator and Python model of RV32I
     tools/make_hex.py Assembly to commented hex
     eda_playground/   design.sv for edaplayground.com
+    docs/             Stage 1 microarchitecture document (PDF)
     CLAUDE.md         Project rules and design decisions for Claude Code
 
 ## How the CPU works
