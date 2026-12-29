@@ -106,12 +106,13 @@ commands, limits and roadmap.
 ## Next: Stage 2, five-stage pipeline
 
 - Stages: fetch, decode, execute, memory, write-back
-- Needs forwarding, a load-use stall and a flush after taken branches
+- Has forwarding, a load-use stall and a flush after taken branches
 - The register file has a bypass: a read in the same cycle as a write returns the new value
 - Memories change to one-cycle synchronous reads with a `ready` signal, so AHB-Lite is
   only a wrapper in Stage 4
 - Build order: 1. retire port and testbenches (done), 2. more hazards in the random test
-  (done), 3. pipeline with stalls only (done), 4. register file bypass (done), 5. forwarding, 6. memory `ready`
+  (done), 3. pipeline with stalls only (done), 4. register file bypass (done),
+  5. forwarding (done), 6. memory `ready`
 - Jumps are decided in execute, so a taken jump costs 2 cycles
 - In Stage 4 the byte and halfword logic of `rv32_dmem` moves into the core
 - Keep Stage 1 working, for example with a git tag, before starting

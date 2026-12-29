@@ -4,8 +4,8 @@ A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan 
 to grow it into a small SoC with an AHB-Lite and APB bus.
 
 **Status: Stage 2 is in progress.** The CPU is now a five-stage pipeline. It runs all 37
-main RV32I instructions, plus `fence`. An instruction still waits until the registers it
-needs are in write-back; forwarding comes next. For the finished single-cycle CPU, use
+main RV32I instructions, plus `fence`. Results are forwarded, so an instruction waits only
+for a value that is just being loaded. For the finished single-cycle CPU, use
 `git checkout stage1`.
 
 ## Start
@@ -60,12 +60,15 @@ Up to five instructions are in progress at once, one in each stage:
 
     Fetch      PC -> rv32_imem
     Decode     rv32_instruction_decoder, rv32_regfile (read), rv32_imm_gen, rv32_hazard_unit
-    Execute    rv32_alu, rv32_branch_unit -> jump
+    Execute    rv32_forward_unit, rv32_alu, rv32_branch_unit -> jump
     Memory     rv32_dmem
     Write-back write-back mux -> rv32_regfile (write)
 
-- **Stall:** an instruction waits in decode until its registers are in write-back. From
-  there, the register file passes the value on directly (bypass).
+- **Forwarding:** execute takes a new result directly from the instruction in memory or in
+  write-back. If that instruction is 3 ahead, the register file passes the value on
+  (bypass).
+- **Stall:** a loaded value arrives only in write-back. An instruction that needs it
+  directly after the load waits in decode for one cycle.
 - **Flush:** a jump is decided in execute. The two instructions after a taken jump are
   thrown away.
 - In the code, a signal name starts with its stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`.
@@ -80,6 +83,7 @@ Up to five instructions are in progress at once, one in each stage:
 | `rv32_instruction_decoder` | Sets every control signal |
 | `rv32_branch_unit` | Decides whether to jump |
 | `rv32_hazard_unit` | Decides when to wait and which instructions to throw away |
+| `rv32_forward_unit` | Finds the newest value of rs1 and rs2 for execute |
 | `rv32_if_id_reg`, `rv32_id_ex_reg` | Pipeline registers after fetch and after decode |
 | `rv32_ex_mem_reg`, `rv32_mem_wb_reg` | Pipeline registers after execute and after memory |
 | `rv32_retire_pipe` | Reports finished instructions, only for simulation |
@@ -98,18 +102,18 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 
 ## Test results
 
-- `full_test.hex`: 362 instructions in 644 cycles, 26,277 checks, 0 errors. Uses all 37
+- `full_test.hex`: 362 instructions in 472 cycles, 20,085 checks, 0 errors. Uses all 37
   instructions
 - Random test: 1,000 programs, 406,241 instructions, no differences. The programs often use a
   result directly after it was calculated or loaded, because that is where a pipeline can
   go wrong. `logs/random.log` counts these cases
 - 30 pipeline bugs were planted on purpose. The random test found all of them,
-  `full_test.hex` found 29
+  `full_test.hex` found 24
 - In 102 random programs, the number of cycles was exactly as calculated, so the pipeline
   never waits longer than necessary
-- Speed: 66.4 to 70.7 MHz on a Lattice ECP5 FPGA with both memories (three runs of
+- Speed: 45.2 to 47.7 MHz on a Lattice ECP5 FPGA with both memories (three runs of
   nextpnr). The single-cycle CPU reached 27.6 MHz
-- Size: 3,004 LUTs, 1,455 flops and 6 block RAMs for both memories. No latches
+- Size: 4,197 LUTs, 1,465 flops and 6 block RAMs for both memories. No latches
 
 Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware.
 
@@ -119,7 +123,8 @@ Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware
 - `ecall`, `ebreak`, CSR and M instructions are illegal until Stage 3
 - An illegal instruction changes nothing, sets `illegal` = 1, and the CPU goes on
 - Addresses above 4 KB wrap around
-- Without forwarding, an instruction waits up to 2 cycles for a register
+- Forwarding made the clock slower: it was 66.4 to 70.7 MHz before. The longest path is now
+  a loaded value that goes through the ALU to the PC in one cycle
 
 ## Write your own program
 

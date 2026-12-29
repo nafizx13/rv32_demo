@@ -2,14 +2,15 @@
 // Block       : rv32_core
 // Type        : Sequential
 // Instantiates: dff, mux, rv32_if_id_reg, rv32_id_ex_reg, rv32_ex_mem_reg,
-//               rv32_mem_wb_reg, rv32_hazard_unit, rv32_instruction_decoder,
-//               rv32_regfile, rv32_imm_gen, rv32_alu, rv32_branch_unit,
+//               rv32_mem_wb_reg, rv32_hazard_unit, rv32_forward_unit,
+//               rv32_instruction_decoder, rv32_regfile, rv32_imm_gen, rv32_alu, rv32_branch_unit,
 //               rv32_retire_pipe (simulation only)
 // Description :
 //   Five-stage RV32I pipeline: fetch, decode, execute, memory, write-back. Up to
 //   five instructions are in progress at once, one in each stage. The name of a
 //   signal starts with its stage: if_, id_, ex_, mem_, wb_.
-//   - An instruction waits in decode until its registers are written (stall)
+//   - Results go from memory and write-back directly to execute (forwarding)
+//   - An instruction waits in decode only for a load in execute (stall)
 //   - Jumps are decided in execute. The two instructions after a taken jump are
 //     thrown away (flush)
 //   The instruction and data memories are outside, connected through the imem_ and
@@ -52,7 +53,7 @@ module rv32_core
 );
 
   // Logic 1: Pipeline control
-  // Driven by the hazard unit in Logic 5, and by the jump decision in Logic 8.
+  // Driven by the hazard unit in Logic 5, and by the jump decision in Logic 9.
   logic fetch_en;  // 0: fetch and decode wait
   logic id_flush;  // 1: throw away the fetched instruction
   logic ex_bubble; // 1: put an empty instruction into execute
@@ -65,7 +66,7 @@ module rv32_core
   logic [31:0] if_pc;
   logic [31:0] if_pc_plus4;
   logic [31:0] if_pc_next;
-  logic [31:0] ex_alu_result; // Jump target, from Logic 7
+  logic [31:0] ex_alu_result; // Jump target, from Logic 8
 
   dff # (
     .FLOP_WIDTH  ( 32       ),
@@ -166,7 +167,7 @@ module rv32_core
     .imm     ( id_imm[31:0]    )
   );
 
-  // The write port belongs to the instruction in write-back, see Logic 11.
+  // The write port belongs to the instruction in write-back, see Logic 12.
   logic        wb_reg_write;
   logic        wb_illegal;
   logic [1:0]  wb_wb_sel;
@@ -191,7 +192,7 @@ module rv32_core
   );
 
   // Logic 5: Hazard unit
-  // Compares the instruction in decode with those in execute and memory.
+  // Compares the instruction in decode with the one in execute.
   logic        ex_reg_write;
   logic        ex_mem_read;
   logic        ex_mem_write;
@@ -204,6 +205,8 @@ module rv32_core
   logic [1:0]  ex_wb_sel;
   logic [2:0]  ex_funct3;
   logic [4:0]  ex_rd;
+  logic [4:0]  ex_rs1;
+  logic [4:0]  ex_rs2;
   logic [31:0] ex_pc;
   logic [31:0] ex_pc_plus4;
   logic [31:0] ex_rs1_data;
@@ -222,22 +225,20 @@ module rv32_core
   logic [31:0] mem_rs2_data;
 
   rv32_hazard_unit u_hazard_unit (
-    .id_valid      ( id_valid          ),
-    .id_illegal    ( id_illegal        ),
-    .id_rs1        ( id_rs1[4:0]       ),
-    .id_rs2        ( id_rs2[4:0]       ),
-    .id_alu_a_sel  ( id_alu_a_sel[1:0] ),
-    .id_alu_b_sel  ( id_alu_b_sel      ),
-    .id_mem_write  ( id_mem_write      ),
-    .id_branch     ( id_branch         ),
-    .ex_reg_write  ( ex_reg_write      ),
-    .ex_rd         ( ex_rd[4:0]        ),
-    .mem_reg_write ( mem_reg_write     ),
-    .mem_rd        ( mem_rd[4:0]       ),
-    .ex_pc_sel     ( ex_pc_sel         ),
-    .fetch_en      ( fetch_en          ),
-    .id_flush      ( id_flush          ),
-    .ex_bubble     ( ex_bubble         )
+    .id_valid     ( id_valid          ),
+    .id_illegal   ( id_illegal        ),
+    .id_rs1       ( id_rs1[4:0]       ),
+    .id_rs2       ( id_rs2[4:0]       ),
+    .id_alu_a_sel ( id_alu_a_sel[1:0] ),
+    .id_alu_b_sel ( id_alu_b_sel      ),
+    .id_mem_write ( id_mem_write      ),
+    .id_branch    ( id_branch         ),
+    .ex_mem_read  ( ex_mem_read       ),
+    .ex_rd        ( ex_rd[4:0]        ),
+    .ex_pc_sel    ( ex_pc_sel         ),
+    .fetch_en     ( fetch_en          ),
+    .id_flush     ( id_flush          ),
+    .ex_bubble    ( ex_bubble         )
   );
 
   // Logic 6: Decode to execute
@@ -257,6 +258,8 @@ module rv32_core
     .id_wb_sel    ( id_wb_sel[1:0]    ),
     .id_funct3    ( id_funct3[2:0]    ),
     .id_rd        ( id_rd[4:0]        ),
+    .id_rs1       ( id_rs1[4:0]       ),
+    .id_rs2       ( id_rs2[4:0]       ),
     .id_pc        ( id_pc[31:0]       ),
     .id_pc_plus4  ( id_pc_plus4[31:0] ),
     .id_rs1_data  ( id_rs1_data[31:0] ),
@@ -274,6 +277,8 @@ module rv32_core
     .ex_wb_sel    ( ex_wb_sel[1:0]    ),
     .ex_funct3    ( ex_funct3[2:0]    ),
     .ex_rd        ( ex_rd[4:0]        ),
+    .ex_rs1       ( ex_rs1[4:0]       ),
+    .ex_rs2       ( ex_rs2[4:0]       ),
     .ex_pc        ( ex_pc[31:0]       ),
     .ex_pc_plus4  ( ex_pc_plus4[31:0] ),
     .ex_rs1_data  ( ex_rs1_data[31:0] ),
@@ -281,19 +286,68 @@ module rv32_core
     .ex_imm       ( ex_imm[31:0]      )
   );
 
-  // Logic 7: Execute, the ALU
+  // Logic 7: Execute, forwarding
+  // Two muxes choose the newest value of rs1 and rs2. A jal or jalr in memory
+  // would have to give PC + 4, not the ALU result. That never happens: the two
+  // instructions after a taken jump are thrown away.
+  logic [1:0]       ex_rs1_sel;
+  logic [1:0]       ex_rs2_sel;
+  logic [3:0][31:0] rs1_mux_in;
+  logic [3:0][31:0] rs2_mux_in;
+  logic [31:0]      ex_rs1_value; // Newest value of rs1
+  logic [31:0]      ex_rs2_value; // Newest value of rs2
+
+  rv32_forward_unit u_forward_unit (
+    .ex_rs1        ( ex_rs1[4:0]     ),
+    .ex_rs2        ( ex_rs2[4:0]     ),
+    .mem_reg_write ( mem_reg_write   ),
+    .mem_rd        ( mem_rd[4:0]     ),
+    .wb_reg_write  ( wb_reg_write    ),
+    .wb_rd         ( wb_rd[4:0]      ),
+    .ex_rs1_sel    ( ex_rs1_sel[1:0] ),
+    .ex_rs2_sel    ( ex_rs2_sel[1:0] )
+  );
+
+  assign rs1_mux_in[0][31:0] = ex_rs1_data[31:0];    // FWD_REG
+  assign rs1_mux_in[1][31:0] = mem_alu_result[31:0]; // FWD_MEM
+  assign rs1_mux_in[2][31:0] = wb_data[31:0];        // FWD_WB
+  assign rs1_mux_in[3][31:0] = 32'd0;                // Not used
+  assign rs2_mux_in[0][31:0] = ex_rs2_data[31:0];    // FWD_REG
+  assign rs2_mux_in[1][31:0] = mem_alu_result[31:0]; // FWD_MEM
+  assign rs2_mux_in[2][31:0] = wb_data[31:0];        // FWD_WB
+  assign rs2_mux_in[3][31:0] = 32'd0;                // Not used
+
+  mux # (
+    .DATA_WIDTH ( 32 ),
+    .SEL_WIDTH  ( 2  )
+  ) u_rs1_mux (
+    .in  ( rs1_mux_in         ),
+    .sel ( ex_rs1_sel[1:0]    ),
+    .out ( ex_rs1_value[31:0] )
+  );
+
+  mux # (
+    .DATA_WIDTH ( 32 ),
+    .SEL_WIDTH  ( 2  )
+  ) u_rs2_mux (
+    .in  ( rs2_mux_in         ),
+    .sel ( ex_rs2_sel[1:0]    ),
+    .out ( ex_rs2_value[31:0] )
+  );
+
+  // Logic 8: Execute, the ALU
   // Two muxes choose the ALU inputs.
   logic [3:0][31:0] alu_a_mux_in;
   logic [1:0][31:0] alu_b_mux_in;
   logic [31:0]      ex_alu_a;
   logic [31:0]      ex_alu_b;
 
-  assign alu_a_mux_in[0][31:0] = ex_rs1_data[31:0]; // A_RS1
-  assign alu_a_mux_in[1][31:0] = ex_pc[31:0];       // A_PC
-  assign alu_a_mux_in[2][31:0] = 32'd0;             // A_ZERO
-  assign alu_a_mux_in[3][31:0] = 32'd0;             // Not used
-  assign alu_b_mux_in[0][31:0] = ex_rs2_data[31:0]; // B_RS2
-  assign alu_b_mux_in[1][31:0] = ex_imm[31:0];      // B_IMM
+  assign alu_a_mux_in[0][31:0] = ex_rs1_value[31:0]; // A_RS1
+  assign alu_a_mux_in[1][31:0] = ex_pc[31:0];        // A_PC
+  assign alu_a_mux_in[2][31:0] = 32'd0;              // A_ZERO
+  assign alu_a_mux_in[3][31:0] = 32'd0;              // Not used
+  assign alu_b_mux_in[0][31:0] = ex_rs2_value[31:0]; // B_RS2
+  assign alu_b_mux_in[1][31:0] = ex_imm[31:0];       // B_IMM
 
   mux # (
     .DATA_WIDTH ( 32 ),
@@ -322,21 +376,21 @@ module rv32_core
     .result ( ex_alu_result[31:0] )
   );
 
-  // Logic 8: Execute, the jump decision
+  // Logic 9: Execute, the jump decision
   // ex_pc_sel = 1: the PC takes the ALU result, and the hazard unit throws away the
   // instructions in fetch and decode.
   rv32_branch_unit # (
     .DATA_WIDTH ( 32 )
   ) u_branch_unit (
-    .rs1_data ( ex_rs1_data[31:0] ),
-    .rs2_data ( ex_rs2_data[31:0] ),
-    .funct3   ( ex_funct3[2:0]    ),
-    .branch   ( ex_branch         ),
-    .jump     ( ex_jump           ),
-    .pc_sel   ( ex_pc_sel         )
+    .rs1_data ( ex_rs1_value[31:0] ),
+    .rs2_data ( ex_rs2_value[31:0] ),
+    .funct3   ( ex_funct3[2:0]     ),
+    .branch   ( ex_branch          ),
+    .jump     ( ex_jump            ),
+    .pc_sel   ( ex_pc_sel          )
   );
 
-  // Logic 9: Execute to memory
+  // Logic 10: Execute to memory
   rv32_ex_mem_reg u_ex_mem_reg (
     .clk            ( clk                  ),
     .rst_n          ( rst_n                ),
@@ -349,7 +403,7 @@ module rv32_core
     .ex_rd          ( ex_rd[4:0]           ),
     .ex_pc_plus4    ( ex_pc_plus4[31:0]    ),
     .ex_alu_result  ( ex_alu_result[31:0]  ),
-    .ex_rs2_data    ( ex_rs2_data[31:0]    ),
+    .ex_rs2_data    ( ex_rs2_value[31:0]   ),
     .mem_reg_write  ( mem_reg_write        ),
     .mem_mem_read   ( mem_mem_read         ),
     .mem_mem_write  ( mem_mem_write        ),
@@ -362,7 +416,7 @@ module rv32_core
     .mem_rs2_data   ( mem_rs2_data[31:0]   )
   );
 
-  // Logic 10: Memory
+  // Logic 11: Memory
   // The ALU result is the address, and rs2 is the value to store. A store is
   // written at the next clock edge. A loaded value arrives in write-back.
   assign dmem_read             = mem_mem_read;
@@ -388,7 +442,7 @@ module rv32_core
     .wb_alu_result  ( wb_alu_result[31:0]  )
   );
 
-  // Logic 11: Write-back
+  // Logic 12: Write-back
   // Chooses the value written to rd.
   logic [3:0][31:0] wb_mux_in;
 
@@ -409,7 +463,7 @@ module rv32_core
   assign illegal = wb_illegal;
 
 `ifdef RV32_RETIRE_PORT
-  // Logic 12: Retire port
+  // Logic 13: Retire port
   // Only for simulation: the CPU itself does not use it, and it does not exist
   // unless RV32_RETIRE_PORT is defined.
   logic [31:0] ex_next_pc;

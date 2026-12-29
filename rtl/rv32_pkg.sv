@@ -4,7 +4,8 @@
 // Instantiates: None
 // Description :
 //   Constants shared by the CPU modules: opcodes, ALU operations, immediate
-//   formats, ALU input selects and write-back selects.
+//   formats, ALU input selects, forwarding selects and write-back
+//   selects.
 //   Compile this file before the modules that import it.
 //------------------------------------------------------------------------------
 package rv32_pkg;
@@ -48,6 +49,11 @@ package rv32_pkg;
   // ALU input B
   localparam logic B_RS2 = 1'b0;
   localparam logic B_IMM = 1'b1;
+
+  // Where execute gets a register value from (forwarding)
+  localparam logic [1:0] FWD_REG = 2'd0;  // Register file, read in decode
+  localparam logic [1:0] FWD_MEM = 2'd1;  // Result of the instruction in memory
+  localparam logic [1:0] FWD_WB  = 2'd2;  // Result of the instruction in write-back
 
   // Value written back to rd
   localparam logic [1:0] WB_ALU = 2'd0;

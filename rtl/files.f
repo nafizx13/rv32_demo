@@ -12,6 +12,7 @@ rv32_id_ex_reg.sv
 rv32_ex_mem_reg.sv
 rv32_mem_wb_reg.sv
 rv32_hazard_unit.sv
+rv32_forward_unit.sv
 rv32_retire_pipe.sv
 rv32_core.sv
 rv32_top.sv

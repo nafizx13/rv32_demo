@@ -22,6 +22,7 @@
 `include "rv32_ex_mem_reg.sv"
 `include "rv32_mem_wb_reg.sv"
 `include "rv32_hazard_unit.sv"
+`include "rv32_forward_unit.sv"
 `include "rv32_retire_pipe.sv"
 `include "rv32_core.sv"
 `include "rv32_top.sv"
