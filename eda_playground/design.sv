@@ -15,6 +15,7 @@
 `include "standard_macros.sv"
 `include "rv32_regfile.sv"
 `include "rv32_alu.sv"
+`include "rv32_multiplier.sv"
 `include "rv32_imm_gen.sv"
 `include "rv32_instruction_decoder.sv"
 `include "rv32_branch_unit.sv"

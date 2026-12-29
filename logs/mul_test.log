@@ -1,0 +1,547 @@
+WARNING: rtl/standard_macros.sv:118: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+VCD info: dumpfile dump.vcd opened for output.
+WARNING: tb/testbench.sv:730: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+
+cycle  pc        instr     label   assembly                      check expected result
+-- 1. The four instructions, with small numbers
+    5  00000000  00700093          addi x1, x0, 7                ok    x1 = 7 
+    6  00000004  00600113          addi x2, x0, 6                ok    x2 = 6 
+    9  00000008  022081b3          mul x3, x1, x2                ok    x3 = 42 
+   10  0000000c  ff900213          addi x4, x0, -7               ok    x4 = -7 
+   13  00000010  022202b3          mul x5, x4, x2                ok    x5 = -42 
+   16  00000014  02221333          mulh x6, x4, x2               ok    x6 = -1 
+   19  00000018  022223b3          mulhsu x7, x4, x2             ok    x7 = -1 
+   22  0000001c  02223433          mulhu x8, x4, x2              ok    x8 = 5 
+-- 2. The other way round: only mulhsu gives another result
+   25  00000020  024114b3          mulh x9, x2, x4               ok    x9 = -1 
+   28  00000024  02412533          mulhsu x10, x2, x4            ok    x10 = 5 
+   31  00000028  024135b3          mulhu x11, x2, x4             ok    x11 = 5 
+-- 3. Both negative, and the limits of 32 bits
+   34  0000002c  02420633          mul x12, x4, x4               ok    x12 = 49 
+   37  00000030  024216b3          mulh x13, x4, x4              ok    x13 = 0 
+   40  00000034  02423733          mulhu x14, x4, x4             ok    x14 = -14 
+   41  00000038  800007b7          lui x15, 0x80000              ok    x15 = -2147483648 
+   44  0000003c  02f79833          mulh x16, x15, x15            ok    x16 = 1073741824 
+   47  00000040  02f7a8b3          mulhsu x17, x15, x15          ok    x17 = -1073741824 
+   50  00000044  02f7b933          mulhu x18, x15, x15           ok    x18 = 1073741824 
+   53  00000048  02f789b3          mul x19, x15, x15             ok    x19 = 0 
+-- 4. The product is used 1, 2 and 3 instructions later
+   56  0000004c  022081b3          mul x3, x1, x2                ok    x3 = 42 
+   57  00000050  00118a13          addi x20, x3, 1               ok    x20 = 43 
+   60  00000054  021081b3          mul x3, x1, x1                ok    x3 = 49 
+   61  00000058  00100a93          addi x21, x0, 1               ok    x21 = 1 
+   62  0000005c  01518a33          add x20, x3, x21              ok    x20 = 50 
+   65  00000060  022101b3          mul x3, x2, x2                ok    x3 = 36 
+   66  00000064  00200a93          addi x21, x0, 2               ok    x21 = 2 
+   67  00000068  00300b13          addi x22, x0, 3               ok    x22 = 3 
+   68  0000006c  01518a33          add x20, x3, x21              ok    x20 = 38 
+-- 5. Both numbers come from 1 and 2 instructions before, and then change
+   69  00000070  00b00093          addi x1, x0, 11               ok    x1 = 11 
+   70  00000074  00d00113          addi x2, x0, 13               ok    x2 = 13 
+   73  00000078  022081b3          mul x3, x1, x2                ok    x3 = 143 
+   74  0000007c  01100093          addi x1, x0, 17               ok    x1 = 17 
+   75  00000080  01300113          addi x2, x0, 19               ok    x2 = 19 
+   78  00000084  021101b3          mul x3, x2, x1                ok    x3 = 323 
+   79  00000088  06400093          addi x1, x0, 100              ok    x1 = 100 
+   82  0000008c  021080b3          mul x1, x1, x1                ok    x1 = 10000 
+   85  00000090  021080b3          mul x1, x1, x1                ok    x1 = 100000000 
+   88  00000094  021080b3          mul x1, x1, x1                ok    x1 = 1874919424 
+   91  00000098  0210b133          mulhu x2, x1, x1              ok    x2 = 818474881 
+-- 6. A loaded value is multiplied at once, and the product is stored at once
+   92  0000009c  14100293          addi x5, x0, 321              ok    x5 = 321 
+   93  000000a0  00502023          sw x5, 0(x0)                  ok    memory[0] = 321 
+   94  000000a4  00000293          addi x5, x0, 0                ok    x5 = 0 
+   95  000000a8  00002283          lw x5, 0(x0)                  ok    x5 = 321 
+  100  000000ac  02528333          mul x6, x5, x5                ok    x6 = 103041 
+  101  000000b0  00602223          sw x6, 4(x0)                  ok    memory[4] = 103041 
+  102  000000b4  00402383          lw x7, 4(x0)                  ok    x7 = 103041 
+  107  000000b8  0273b433          mulhu x8, x7, x7              ok    x8 = 2 
+-- 7. The product is an address, a condition and a jump target
+  108  000000bc  00400093          addi x1, x0, 4                ok    x1 = 4 
+  109  000000c0  01900113          addi x2, x0, 25               ok    x2 = 25 
+  112  000000c4  022081b3          mul x3, x1, x2                ok    x3 = 100 
+  113  000000c8  0011a023          sw x1, 0(x3)                  ok    memory[100] = 4 
+  116  000000cc  022081b3          mul x3, x1, x2                ok    x3 = 100 
+  117  000000d0  0001a203          lw x4, 0(x3)                  ok    x4 = 4 
+  120  000000d4  022081b3          mul x3, x1, x2                ok    x3 = 100 
+  121  000000d8  02218063          beq x3, x2, wrong             ok    
+  122  000000dc  00100293          addi x5, x0, 1                ok    x5 = 1 
+  123  000000e0  00000317          auipc x6, 0                   ok    x6 = 224 
+  124  000000e4  00100393          addi x7, x0, 1                ok    x7 = 1 
+  127  000000e8  02730333          mul x6, x6, x7                ok    x6 = 224 
+  128  000000ec  01030467          jalr x8, 16(x6)               ok    x8 = 240 jump to 000000f0
+  131  000000f0  06428293          addi x5, x5, 100              ok    x5 = 101 
+-- 8. A multiplication after a taken jump must do nothing
+  132  000000f4  00c0006f          jal x0, over                  ok    jump to 00000100
+  137  00000100  02210033  over:   mul x0, x2, x2                ok    
+  138  00000104  000004b3          add x9, x0, x0                ok    x9 = 0 
+-- 9. The CPU counts a multiplication as one instruction
+  139  00000108  b0202573          csrrs x10, minstret, x0       ok    x10 = 64 
+  142  0000010c  022081b3          mul x3, x1, x2                ok    x3 = 100 
+  145  00000110  022181b3          mul x3, x3, x2                ok    x3 = 2500 
+  146  00000114  b02025f3          csrrs x11, minstret, x0       ok    x11 = 67 
+  147  00000118  40a58633          sub x12, x11, x10             ok    x12 = 3 
+-- multiplication. x9 = 0xFFC raises it, see tb/testbench.sv
+  148  0000011c  000014b7          lui x9, 0x1                   ok    x9 = 4096 
+  149  00000120  ffc48493          addi x9, x9, -4               ok    x9 = 4092 
+  150  00000124  028000ef          jal x1, setup                 ok    x1 = 296 jump to 0000014c
+  153  0000014c  30509073  setup:  csrrw x0, mtvec, x1           ok    CSR 305 = 00000128 
+  154  00000150  fff00413          addi x8, x0, -1               ok    x8 = -1 
+  155  00000154  30441073          csrrw x0, mie, x8             ok    CSR 304 = ffffffff 
+  156  00000158  00000c93          addi x25, x0, 0               ok    x25 = 0 
+  157  0000015c  00000613          addi x12, x0, 0               ok    x12 = 0 
+  158  00000160  00000793          addi x15, x0, 0               ok    x15 = 0 
+  159  00000164  00200513          addi x10, x0, 2               ok    x10 = 2 
+  160  00000168  01e00593          addi x11, x0, 30              ok    x11 = 30 
+  161  0000016c  00300693          addi x13, x0, 3               ok    x13 = 3 
+  162  00000170  30046073          csrrsi x0, mstatus, 8         ok    CSR 300 = 00001808 
+  163  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 1 
+  164  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 2 -> interrupts 010 after 0 cycles
+  165  0000017c  00560713          addi x14, x12, 5              ok    x14 = 6 
+  168  00000180  02d70833          mul x16, x14, x13             ok    INTERRUPT 7 instead, handler at 00000128
+  171  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  172  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 384 
+  173  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 1 
+  174  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  177  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 1 
+  178  0000013c  00000013          addi x0, x0, 0                ok    
+  179  00000140  00000013          addi x0, x0, 0                ok    
+  180  00000144  00000013          addi x0, x0, 0                ok    
+  181  00000148  30200073          mret                          ok    back to 00000180
+  186  00000180  02d70833          mul x16, x14, x13             ok    x16 = 18 
+  189  00000184  02e80833          mul x16, x16, x14             ok    x16 = 108 
+  192  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 107 
+  193  0000018c  011787b3          add x15, x15, x17             ok    x15 = 107 
+  194  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  199  00000194  02c90933          mul x18, x18, x12             ok    x18 = 321 
+  200  00000198  012787b3          add x15, x15, x18             ok    x15 = 428 
+  201  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  202  000001a0  fecccee3          blt x25, x12, wait            ok    
+  203  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 258 
+  204  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 29 
+  205  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  208  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 2 
+  209  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 258 -> interrupts 010 after 1 cycles
+  210  0000017c  00560713          addi x14, x12, 5              ok    x14 = 7 
+  213  00000180  02d70833          mul x16, x14, x13             ok    x16 = 21 
+  214  00000184  02e80833          mul x16, x16, x14             ok    INTERRUPT 7 instead, handler at 00000128
+  217  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  218  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 388 
+  219  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 2 
+  220  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  223  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 4 
+  224  0000013c  00000013          addi x0, x0, 0                ok    
+  225  00000140  00000013          addi x0, x0, 0                ok    
+  226  00000144  00000013          addi x0, x0, 0                ok    
+  227  00000148  30200073          mret                          ok    back to 00000184
+  232  00000184  02e80833          mul x16, x16, x14             ok    x16 = 147 
+  235  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 146 
+  236  0000018c  011787b3          add x15, x15, x17             ok    x15 = 574 
+  237  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  242  00000194  02c90933          mul x18, x18, x12             ok    x18 = 642 
+  243  00000198  012787b3          add x15, x15, x18             ok    x15 = 1216 
+  244  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  245  000001a0  fecccee3          blt x25, x12, wait            ok    
+  246  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 514 
+  247  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 28 
+  248  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  251  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 3 
+  252  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 514 -> interrupts 010 after 2 cycles
+  253  0000017c  00560713          addi x14, x12, 5              ok    x14 = 8 
+  256  00000180  02d70833          mul x16, x14, x13             ok    x16 = 24 
+  258  00000184  02e80833          mul x16, x16, x14             ok    INTERRUPT 7 instead, handler at 00000128
+  261  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  262  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 388 
+  263  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 3 
+  264  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  267  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 9 
+  268  0000013c  00000013          addi x0, x0, 0                ok    
+  269  00000140  00000013          addi x0, x0, 0                ok    
+  270  00000144  00000013          addi x0, x0, 0                ok    
+  271  00000148  30200073          mret                          ok    back to 00000184
+  276  00000184  02e80833          mul x16, x16, x14             ok    x16 = 192 
+  279  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 191 
+  280  0000018c  011787b3          add x15, x15, x17             ok    x15 = 1407 
+  281  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  286  00000194  02c90933          mul x18, x18, x12             ok    x18 = 963 
+  287  00000198  012787b3          add x15, x15, x18             ok    x15 = 2370 
+  288  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  289  000001a0  fecccee3          blt x25, x12, wait            ok    
+  290  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 770 
+  291  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 27 
+  292  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  295  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 4 
+  296  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 770 -> interrupts 010 after 3 cycles
+  297  0000017c  00560713          addi x14, x12, 5              ok    x14 = 9 
+  300  00000180  02d70833          mul x16, x14, x13             ok    x16 = 27 
+  303  00000184  02e80833          mul x16, x16, x14             ok    INTERRUPT 7 instead, handler at 00000128
+  306  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  307  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 388 
+  308  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 4 
+  309  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  312  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 16 
+  313  0000013c  00000013          addi x0, x0, 0                ok    
+  314  00000140  00000013          addi x0, x0, 0                ok    
+  315  00000144  00000013          addi x0, x0, 0                ok    
+  316  00000148  30200073          mret                          ok    back to 00000184
+  321  00000184  02e80833          mul x16, x16, x14             ok    x16 = 243 
+  324  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 242 
+  325  0000018c  011787b3          add x15, x15, x17             ok    x15 = 2612 
+  326  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  331  00000194  02c90933          mul x18, x18, x12             ok    x18 = 1284 
+  332  00000198  012787b3          add x15, x15, x18             ok    x15 = 3896 
+  333  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  334  000001a0  fecccee3          blt x25, x12, wait            ok    
+  335  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 1026 
+  336  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 26 
+  337  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  340  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 5 
+  341  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 1026 -> interrupts 010 after 4 cycles
+  342  0000017c  00560713          addi x14, x12, 5              ok    x14 = 10 
+  345  00000180  02d70833          mul x16, x14, x13             ok    x16 = 30 
+  348  00000184  02e80833          mul x16, x16, x14             ok    x16 = 300 
+  349  00000188  030438b3          mulhu x17, x8, x16            ok    INTERRUPT 7 instead, handler at 00000128
+  352  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  353  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 392 
+  354  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 5 
+  355  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  358  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 25 
+  359  0000013c  00000013          addi x0, x0, 0                ok    
+  360  00000140  00000013          addi x0, x0, 0                ok    
+  361  00000144  00000013          addi x0, x0, 0                ok    
+  362  00000148  30200073          mret                          ok    back to 00000188
+  367  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 299 
+  368  0000018c  011787b3          add x15, x15, x17             ok    x15 = 4195 
+  369  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  374  00000194  02c90933          mul x18, x18, x12             ok    x18 = 1605 
+  375  00000198  012787b3          add x15, x15, x18             ok    x15 = 5800 
+  376  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  377  000001a0  fecccee3          blt x25, x12, wait            ok    
+  378  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 1282 
+  379  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 25 
+  380  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  383  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 6 
+  384  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 1282 -> interrupts 010 after 5 cycles
+  385  0000017c  00560713          addi x14, x12, 5              ok    x14 = 11 
+  388  00000180  02d70833          mul x16, x14, x13             ok    x16 = 33 
+  391  00000184  02e80833          mul x16, x16, x14             ok    x16 = 363 
+  393  00000188  030438b3          mulhu x17, x8, x16            ok    INTERRUPT 7 instead, handler at 00000128
+  396  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  397  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 392 
+  398  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 6 
+  399  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  402  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 36 
+  403  0000013c  00000013          addi x0, x0, 0                ok    
+  404  00000140  00000013          addi x0, x0, 0                ok    
+  405  00000144  00000013          addi x0, x0, 0                ok    
+  406  00000148  30200073          mret                          ok    back to 00000188
+  411  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 362 
+  412  0000018c  011787b3          add x15, x15, x17             ok    x15 = 6162 
+  413  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  418  00000194  02c90933          mul x18, x18, x12             ok    x18 = 1926 
+  419  00000198  012787b3          add x15, x15, x18             ok    x15 = 8088 
+  420  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  421  000001a0  fecccee3          blt x25, x12, wait            ok    
+  422  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 1538 
+  423  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 24 
+  424  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  427  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 7 
+  428  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 1538 -> interrupts 010 after 6 cycles
+  429  0000017c  00560713          addi x14, x12, 5              ok    x14 = 12 
+  432  00000180  02d70833          mul x16, x14, x13             ok    x16 = 36 
+  435  00000184  02e80833          mul x16, x16, x14             ok    x16 = 432 
+  438  00000188  030438b3          mulhu x17, x8, x16            ok    INTERRUPT 7 instead, handler at 00000128
+  441  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  442  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 392 
+  443  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 7 
+  444  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  447  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 49 
+  448  0000013c  00000013          addi x0, x0, 0                ok    
+  449  00000140  00000013          addi x0, x0, 0                ok    
+  450  00000144  00000013          addi x0, x0, 0                ok    
+  451  00000148  30200073          mret                          ok    back to 00000188
+  456  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 431 
+  457  0000018c  011787b3          add x15, x15, x17             ok    x15 = 8519 
+  458  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  463  00000194  02c90933          mul x18, x18, x12             ok    x18 = 2247 
+  464  00000198  012787b3          add x15, x15, x18             ok    x15 = 10766 
+  465  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  466  000001a0  fecccee3          blt x25, x12, wait            ok    
+  467  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 1794 
+  468  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 23 
+  469  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  472  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 8 
+  473  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 1794 -> interrupts 010 after 7 cycles
+  474  0000017c  00560713          addi x14, x12, 5              ok    x14 = 13 
+  477  00000180  02d70833          mul x16, x14, x13             ok    x16 = 39 
+  480  00000184  02e80833          mul x16, x16, x14             ok    x16 = 507 
+  483  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 506 
+  484  0000018c  011787b3          add x15, x15, x17             ok    INTERRUPT 7 instead, handler at 00000128
+  487  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  488  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 396 
+  489  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 8 
+  490  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  493  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 64 
+  494  0000013c  00000013          addi x0, x0, 0                ok    
+  495  00000140  00000013          addi x0, x0, 0                ok    
+  496  00000144  00000013          addi x0, x0, 0                ok    
+  497  00000148  30200073          mret                          ok    back to 0000018c
+  500  0000018c  011787b3          add x15, x15, x17             ok    x15 = 11272 
+  501  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  506  00000194  02c90933          mul x18, x18, x12             ok    x18 = 2568 
+  507  00000198  012787b3          add x15, x15, x18             ok    x15 = 13840 
+  508  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  509  000001a0  fecccee3          blt x25, x12, wait            ok    
+  510  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 2050 
+  511  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 22 
+  512  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  515  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 9 
+  516  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 2050 -> interrupts 010 after 8 cycles
+  517  0000017c  00560713          addi x14, x12, 5              ok    x14 = 14 
+  520  00000180  02d70833          mul x16, x14, x13             ok    x16 = 42 
+  523  00000184  02e80833          mul x16, x16, x14             ok    x16 = 588 
+  526  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 587 
+  527  0000018c  011787b3          add x15, x15, x17             ok    x15 = 14427 
+  528  00000190  00002903          lw x18, 0(x0)                 ok    INTERRUPT 7 instead, handler at 00000128
+  531  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  532  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 400 
+  533  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 9 
+  534  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  537  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 81 
+  538  0000013c  00000013          addi x0, x0, 0                ok    
+  539  00000140  00000013          addi x0, x0, 0                ok    
+  540  00000144  00000013          addi x0, x0, 0                ok    
+  541  00000148  30200073          mret                          ok    back to 00000190
+  544  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  549  00000194  02c90933          mul x18, x18, x12             ok    x18 = 2889 
+  550  00000198  012787b3          add x15, x15, x18             ok    x15 = 17316 
+  551  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  552  000001a0  fecccee3          blt x25, x12, wait            ok    
+  553  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 2306 
+  554  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 21 
+  555  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  558  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 10 
+  559  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 2306 -> interrupts 010 after 9 cycles
+  560  0000017c  00560713          addi x14, x12, 5              ok    x14 = 15 
+  563  00000180  02d70833          mul x16, x14, x13             ok    x16 = 45 
+  566  00000184  02e80833          mul x16, x16, x14             ok    x16 = 675 
+  569  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 674 
+  570  0000018c  011787b3          add x15, x15, x17             ok    x15 = 17990 
+  571  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  574  00000194  02c90933          mul x18, x18, x12             ok    INTERRUPT 7 instead, handler at 00000128
+  577  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  578  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 404 
+  579  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 10 
+  580  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  583  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 100 
+  584  0000013c  00000013          addi x0, x0, 0                ok    
+  585  00000140  00000013          addi x0, x0, 0                ok    
+  586  00000144  00000013          addi x0, x0, 0                ok    
+  587  00000148  30200073          mret                          ok    back to 00000194
+  592  00000194  02c90933          mul x18, x18, x12             ok    x18 = 3210 
+  593  00000198  012787b3          add x15, x15, x18             ok    x15 = 21200 
+  594  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  595  000001a0  fecccee3          blt x25, x12, wait            ok    
+  596  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 2562 
+  597  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 20 
+  598  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  601  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 11 
+  602  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 2562 -> interrupts 010 after 10 cycles
+  603  0000017c  00560713          addi x14, x12, 5              ok    x14 = 16 
+  606  00000180  02d70833          mul x16, x14, x13             ok    x16 = 48 
+  609  00000184  02e80833          mul x16, x16, x14             ok    x16 = 768 
+  612  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 767 
+  613  0000018c  011787b3          add x15, x15, x17             ok    x15 = 21967 
+  614  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  617  00000194  02c90933          mul x18, x18, x12             ok    INTERRUPT 7 instead, handler at 00000128
+  620  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  621  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 404 
+  622  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 11 
+  623  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  626  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 121 
+  627  0000013c  00000013          addi x0, x0, 0                ok    
+  628  00000140  00000013          addi x0, x0, 0                ok    
+  629  00000144  00000013          addi x0, x0, 0                ok    
+  630  00000148  30200073          mret                          ok    back to 00000194
+  635  00000194  02c90933          mul x18, x18, x12             ok    x18 = 3531 
+  636  00000198  012787b3          add x15, x15, x18             ok    x15 = 25498 
+  637  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  638  000001a0  fecccee3          blt x25, x12, wait            ok    
+  639  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 2818 
+  640  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 19 
+  641  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  644  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 12 
+  645  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 2818 -> interrupts 010 after 11 cycles
+  646  0000017c  00560713          addi x14, x12, 5              ok    x14 = 17 
+  649  00000180  02d70833          mul x16, x14, x13             ok    x16 = 51 
+  652  00000184  02e80833          mul x16, x16, x14             ok    x16 = 867 
+  655  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 866 
+  656  0000018c  011787b3          add x15, x15, x17             ok    x15 = 26364 
+  657  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  660  00000194  02c90933          mul x18, x18, x12             ok    INTERRUPT 7 instead, handler at 00000128
+  663  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  664  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 404 
+  665  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 12 
+  666  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  669  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 144 
+  670  0000013c  00000013          addi x0, x0, 0                ok    
+  671  00000140  00000013          addi x0, x0, 0                ok    
+  672  00000144  00000013          addi x0, x0, 0                ok    
+  673  00000148  30200073          mret                          ok    back to 00000194
+  678  00000194  02c90933          mul x18, x18, x12             ok    x18 = 3852 
+  679  00000198  012787b3          add x15, x15, x18             ok    x15 = 30216 
+  680  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  681  000001a0  fecccee3          blt x25, x12, wait            ok    
+  682  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 3074 
+  683  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 18 
+  684  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  687  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 13 
+  688  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 3074 -> interrupts 010 after 12 cycles
+  689  0000017c  00560713          addi x14, x12, 5              ok    x14 = 18 
+  692  00000180  02d70833          mul x16, x14, x13             ok    x16 = 54 
+  695  00000184  02e80833          mul x16, x16, x14             ok    x16 = 972 
+  698  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 971 
+  699  0000018c  011787b3          add x15, x15, x17             ok    x15 = 31187 
+  700  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  704  00000194  02c90933          mul x18, x18, x12             ok    INTERRUPT 7 instead, handler at 00000128
+  707  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  708  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 404 
+  709  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 13 
+  710  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  713  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 169 
+  714  0000013c  00000013          addi x0, x0, 0                ok    
+  715  00000140  00000013          addi x0, x0, 0                ok    
+  716  00000144  00000013          addi x0, x0, 0                ok    
+  717  00000148  30200073          mret                          ok    back to 00000194
+  722  00000194  02c90933          mul x18, x18, x12             ok    x18 = 4173 
+  723  00000198  012787b3          add x15, x15, x18             ok    x15 = 35360 
+  724  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  725  000001a0  fecccee3          blt x25, x12, wait            ok    
+  726  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 3330 
+  727  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 17 
+  728  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  731  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 14 
+  732  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 3330 -> interrupts 010 after 13 cycles
+  733  0000017c  00560713          addi x14, x12, 5              ok    x14 = 19 
+  736  00000180  02d70833          mul x16, x14, x13             ok    x16 = 57 
+  739  00000184  02e80833          mul x16, x16, x14             ok    x16 = 1083 
+  742  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 1082 
+  743  0000018c  011787b3          add x15, x15, x17             ok    x15 = 36442 
+  744  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  749  00000194  02c90933          mul x18, x18, x12             ok    INTERRUPT 7 instead, handler at 00000128
+  752  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  753  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 404 
+  754  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 14 
+  755  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  758  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 196 
+  759  0000013c  00000013          addi x0, x0, 0                ok    
+  760  00000140  00000013          addi x0, x0, 0                ok    
+  761  00000144  00000013          addi x0, x0, 0                ok    
+  762  00000148  30200073          mret                          ok    back to 00000194
+  767  00000194  02c90933          mul x18, x18, x12             ok    x18 = 4494 
+  768  00000198  012787b3          add x15, x15, x18             ok    x15 = 40936 
+  769  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  770  000001a0  fecccee3          blt x25, x12, wait            ok    
+  771  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 3586 
+  772  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 16 
+  773  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  776  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 15 
+  777  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 3586 -> interrupts 010 after 14 cycles
+  778  0000017c  00560713          addi x14, x12, 5              ok    x14 = 20 
+  781  00000180  02d70833          mul x16, x14, x13             ok    x16 = 60 
+  784  00000184  02e80833          mul x16, x16, x14             ok    x16 = 1200 
+  787  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 1199 
+  788  0000018c  011787b3          add x15, x15, x17             ok    x15 = 42135 
+  789  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  794  00000194  02c90933          mul x18, x18, x12             ok    x18 = 4815 
+  795  00000198  012787b3          add x15, x15, x18             ok    INTERRUPT 7 instead, handler at 00000128
+  798  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  799  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 408 
+  800  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 15 
+  801  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  804  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 225 
+  805  0000013c  00000013          addi x0, x0, 0                ok    
+  806  00000140  00000013          addi x0, x0, 0                ok    
+  807  00000144  00000013          addi x0, x0, 0                ok    
+  808  00000148  30200073          mret                          ok    back to 00000198
+  811  00000198  012787b3          add x15, x15, x18             ok    x15 = 46950 
+  812  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  813  000001a0  fecccee3          blt x25, x12, wait            ok    
+  814  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 3842 
+  815  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 15 
+  816  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  819  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 16 
+  820  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 3842 -> interrupts 010 after 15 cycles
+  821  0000017c  00560713          addi x14, x12, 5              ok    x14 = 21 
+  824  00000180  02d70833          mul x16, x14, x13             ok    x16 = 63 
+  827  00000184  02e80833          mul x16, x16, x14             ok    x16 = 1323 
+  830  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 1322 
+  831  0000018c  011787b3          add x15, x15, x17             ok    x15 = 48272 
+  832  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  837  00000194  02c90933          mul x18, x18, x12             ok    x18 = 5136 
+  838  00000198  012787b3          add x15, x15, x18             ok    x15 = 53408 
+  839  0000019c  00000013  wait:   addi x0, x0, 0                ok    INTERRUPT 7 instead, handler at 00000128
+  842  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  843  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 412 
+  844  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 16 
+  845  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  848  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 256 
+  849  0000013c  00000013          addi x0, x0, 0                ok    
+  850  00000140  00000013          addi x0, x0, 0                ok    
+  851  00000144  00000013          addi x0, x0, 0                ok    
+  852  00000148  30200073          mret                          ok    back to 0000019c
+  855  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  856  000001a0  fecccee3          blt x25, x12, wait            ok    
+  857  000001a4  10050513          addi x10, x10, 0x100          ok    x10 = 4098 
+  858  000001a8  fff58593          addi x11, x11, -1             ok    x11 = 14 
+  859  000001ac  fc0594e3          bne x11, x0, loop             ok    jump to 00000174
+  862  00000174  00160613  loop:   addi x12, x12, 1              ok    x12 = 17 
+  863  00000178  00a4a023          sw x10, 0(x9)                 ok    memory[4092] = 4098 -> interrupts 010 after 16 cycles
+  864  0000017c  00560713          addi x14, x12, 5              ok    x14 = 22 
+  867  00000180  02d70833          mul x16, x14, x13             ok    x16 = 66 
+  870  00000184  02e80833          mul x16, x16, x14             ok    x16 = 1452 
+  873  00000188  030438b3          mulhu x17, x8, x16            ok    x17 = 1451 
+  874  0000018c  011787b3          add x15, x15, x17             ok    x15 = 54859 
+  875  00000190  00002903          lw x18, 0(x0)                 ok    x18 = 321 
+  880  00000194  02c90933          mul x18, x18, x12             ok    x18 = 5457 
+  881  00000198  012787b3          add x15, x15, x18             ok    x15 = 60316 
+  882  0000019c  00000013  wait:   addi x0, x0, 0                ok    
+  883  000001a0  fecccee3          blt x25, x12, wait            ok    INTERRUPT 7 instead, handler at 00000128
+  886  00000128  34202a73          csrrs x20, mcause, x0         ok    x20 = -2147483641 
+  887  0000012c  34102af3          csrrs x21, mepc, x0           ok    x21 = 416 
+  888  00000130  001c8c93          addi x25, x25, 1              ok    x25 = 17 
+  889  00000134  0004a023          sw x0, 0(x9)                  ok    memory[4092] = 0 -> interrupts 000 after 0 cycles
+  892  00000138  039c8c33          mul x24, x25, x25             ok    x24 = 289 
+  893  0000013c  00000013          addi x0, x0, 0                ok    
+  ... more instructions are checked but not printed
+
+x1 = -1985229329
+x2 = -1985229329
+x3 = -1863146207
+x4 = 917617112
+x5 = -1067612217
+x6 = 1242125750
+x7 = 1
+x8 = -1
+x9 = 4092
+x10 = 7682
+x12 = 30
+x13 = 3
+x14 = 35
+x15 = 193800
+x16 = 3675
+x17 = 3674
+x18 = 9630
+x20 = 256
+x21 = 288
+x22 = 288
+x23 = 288
+x24 = 900
+x25 = 30
+Coverage: 16 of 41 instructions used, plus 0 fence, 66 CSR, 0 traps and 30 interrupts
+  Not used, so not tested: bge    bltu   bgeu   sll    slt    sltu   xor    srl    sra    or     and    slti   sltiu  xori   ori    andi   slli   srli   srai   lb     lh     lbu    lhu    sb     sh    
+  beq    taken 0, not taken 1  <-- only one direction tested
+  bne    taken 92, not taken 10
+  blt    taken 28, not taken 30
+TEST PASSED: 1399 instructions in 2850 cycles, 113121 checks, 0 errors
+tb/testbench.sv:869: $finish called at 28510000 (1ps)

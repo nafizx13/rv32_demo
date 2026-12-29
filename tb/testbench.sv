@@ -199,6 +199,11 @@ module testbench;
     logic signed [31:0] simm_i;
     logic        [31:0] adr;
     logic        [31:0] value;
+    logic signed [63:0] sa64;   // rs1 with 64 bits, signed
+    logic signed [63:0] sb64;
+    logic        [63:0] ua64;   // rs1 with 64 bits, unsigned
+    logic        [63:0] ub64;
+    logic        [63:0] product;
     begin
       w      = m_prog[m_pc[11:2]];
       a      = m_x[w[19:15]];
@@ -211,6 +216,10 @@ module testbench;
       imm_u  = {w[31:12], 12'd0};
       imm_j  = {{11{w[31]}}, w[31], w[19:12], w[20], w[30:21], 1'b0};
       simm_i = imm_i;
+      sa64   = sa;
+      sb64   = sb;
+      ua64   = {32'd0, a};
+      ub64   = {32'd0, b};
 
       // Default: an illegal instruction, which changes nothing
       e_name       = "illegal";
@@ -249,6 +258,12 @@ module testbench;
         32'b0100000_?????_?????_101_?????_0110011: begin e_name = "sra";  e_reg_write = 1; value = sa >>> b[4:0]; e_rd_value = value; end
         32'b0000000_?????_?????_110_?????_0110011: begin e_name = "or";   e_reg_write = 1; e_rd_value = a | b;            end
         32'b0000000_?????_?????_111_?????_0110011: begin e_name = "and";  e_reg_write = 1; e_rd_value = a & b;            end
+
+        // Multiply. A product modulo 2^64 is the same for signed and unsigned 64-bit numbers
+        32'b0000001_?????_?????_000_?????_0110011: begin e_name = "mul";    e_reg_write = 1; product = ua64 * ub64; e_rd_value = product[31:0];  end
+        32'b0000001_?????_?????_001_?????_0110011: begin e_name = "mulh";   e_reg_write = 1; product = sa64 * sb64; e_rd_value = product[63:32]; end
+        32'b0000001_?????_?????_010_?????_0110011: begin e_name = "mulhsu"; e_reg_write = 1; product = sa64 * ub64; e_rd_value = product[63:32]; end
+        32'b0000001_?????_?????_011_?????_0110011: begin e_name = "mulhu";  e_reg_write = 1; product = ua64 * ub64; e_rd_value = product[63:32]; end
 
         // Immediate arithmetic
         32'b????????????_?????_000_?????_0010011:  begin e_name = "addi";  e_reg_write = 1; e_rd_value = a + imm_i;       end
@@ -622,7 +637,7 @@ module testbench;
   // --------------------------------------------------------------------------
   // Coverage: which instructions did the program use?
   // --------------------------------------------------------------------------
-  localparam NUM_NAMES = 37;
+  localparam NUM_NAMES = 41;
 
   integer used     [0:NUM_NAMES-1]; // How many times each instruction ran
   integer taken    [0:NUM_NAMES-1]; // Branches only
@@ -632,24 +647,25 @@ module testbench;
   integer n_irq;
   integer cpu_traps;  // Cycles with trap = 1, the output of rv32_top
 
-  // The 37 instructions, 5 letters each, with branches as numbers 0 to 5
-  localparam [8*5*NUM_NAMES-1:0] NAMES = {
-    "beq  ", "bne  ", "blt  ", "bge  ", "bltu ", "bgeu ",
-    "add  ", "sub  ", "sll  ", "slt  ", "sltu ", "xor  ", "srl  ", "sra  ", "or   ", "and  ",
-    "addi ", "slti ", "sltiu", "xori ", "ori  ", "andi ", "slli ", "srli ", "srai ",
-    "lui  ", "auipc", "jal  ", "jalr ",
-    "lb   ", "lh   ", "lw   ", "lbu  ", "lhu  ", "sb   ", "sh   ", "sw   "};
+  // The 41 instructions, 6 letters each, with branches as numbers 0 to 5
+  localparam [8*6*NUM_NAMES-1:0] NAMES = {
+    "beq   ", "bne   ", "blt   ", "bge   ", "bltu  ", "bgeu  ",
+    "add   ", "sub   ", "sll   ", "slt   ", "sltu  ", "xor   ", "srl   ", "sra   ", "or    ", "and   ",
+    "mul   ", "mulh  ", "mulhsu", "mulhu ",
+    "addi  ", "slti  ", "sltiu ", "xori  ", "ori   ", "andi  ", "slli  ", "srli  ", "srai  ",
+    "lui   ", "auipc ", "jal   ", "jalr  ",
+    "lb    ", "lh    ", "lw    ", "lbu   ", "lhu   ", "sb    ", "sh    ", "sw    "};
 
-  function [39:0] name_of(input integer k);
-    name_of = NAMES[40*(NUM_NAMES-1-k) +: 40];
+  function [47:0] name_of(input integer k);
+    name_of = NAMES[48*(NUM_NAMES-1-k) +: 48];
   endfunction
 
   task count_instruction;
     integer      k;
-    logic [39:0] this_name;
+    logic [47:0] this_name;
     begin
-      $sformat(this_name, "%-5s", e_name);
-      if (e_irq) this_name = "-    "; // Replaced by an interrupt, so it was not used
+      $sformat(this_name, "%-6s", e_name);
+      if (e_irq) this_name = "-     "; // Replaced by an interrupt, so it was not used
       for (k = 0; k < NUM_NAMES; k = k + 1)
         if (name_of(k) == this_name) begin
           used[k] = used[k] + 1;

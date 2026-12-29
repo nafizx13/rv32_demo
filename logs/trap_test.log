@@ -1,6 +1,6 @@
 WARNING: rtl/standard_macros.sv:118: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 VCD info: dumpfile dump.vcd opened for output.
-WARNING: tb/testbench.sv:714: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+WARNING: tb/testbench.sv:730: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 
 cycle  pc        instr     label   assembly                      check expected result
 -- 1. The trap handler, and its address in mtvec
@@ -56,7 +56,7 @@ cycle  pc        instr     label   assembly                      check expected 
    62  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000004c 
    63  00000020  30200073          mret                          ok    back to 0000004c
 -- 3. Illegal instructions
-   66  0000004c  021080b3          mul x1, x1, x1 (not yet)      ok    trap 2, handler at 00000004
+   66  0000004c  061080b3          neither add nor mul: funct7   ok    trap 2, handler at 00000004
 -- 1. The trap handler, and its address in mtvec
    69  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 2 
    70  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
@@ -508,9 +508,9 @@ x22 = 428
 x23 = 6144
 x24 = 37
 x25 = 432
-Coverage: 16 of 37 instructions used, plus 0 fence, 198 CSR, 38 traps and 0 interrupts
-  Not used, so not tested: blt   bge   bltu  bgeu  add   sll   slt   sltu  xor   srl   sra   or    and   slti  sltiu xori  ori   andi  slli  srli  srai 
-  beq   taken 2, not taken 1
-  bne   taken 0, not taken 1  <-- only one direction tested
+Coverage: 16 of 41 instructions used, plus 0 fence, 198 CSR, 38 traps and 0 interrupts
+  Not used, so not tested: blt    bge    bltu   bgeu   add    sll    slt    sltu   xor    srl    sra    or     and    mul    mulh   mulhsu mulhu  slti   sltiu  xori   ori    andi   slli   srli   srai  
+  beq    taken 2, not taken 1
+  bne    taken 0, not taken 1  <-- only one direction tested
 TEST PASSED: 397 instructions in 571 cycles, 24050 checks, 0 errors
-tb/testbench.sv:853: $finish called at 5720000 (1ps)
+tb/testbench.sv:869: $finish called at 5720000 (1ps)

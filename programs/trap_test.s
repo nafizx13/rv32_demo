@@ -24,7 +24,7 @@ ebreak
 # 3. Illegal instructions
 .word 0x00000000 # all zeros
 .word 0xFFFFFFFF # all ones
-.word 0x021080B3 # mul x1, x1, x1 (not yet)
+.word 0x061080B3 # neither add nor mul: funct7 = 3
 .word 0x7C009173 # CSR 0x7C0 does not exist
 .word 0x000000F3 # ecall with rd = x1
 .word 0x00108073 # ebreak with rs1 = x1

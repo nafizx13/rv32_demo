@@ -34,7 +34,7 @@ def assemble(lines):
         src, obj = os.path.join(tmp, "p.s"), os.path.join(tmp, "p.o")
         with open(src, "w") as f:
             f.write(text)
-        subprocess.run(["llvm-mc", "-triple=riscv32", "-mattr=-relax", "-filetype=obj",
+        subprocess.run(["llvm-mc", "-triple=riscv32", "-mattr=+m,-relax", "-filetype=obj",
                         src, "-o", obj], check=True)
         dump = subprocess.run(["llvm-objdump", "-s", "-j", ".text", obj],
                               check=True, capture_output=True, text=True).stdout

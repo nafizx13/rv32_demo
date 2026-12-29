@@ -1,0 +1,180 @@
+// Test program for the multiply instructions: mul, mulh, mulhsu, mulhu.
+// An instruction directly after a multiplication, or directly before it, is where the
+// pipeline can go wrong. Part 10 tests interrupts during a multiplication.
+// Code      Address  Instruction                  Result
+
+// 1. The four instructions, with small numbers
+00700093 // 0000          addi x1, x0, 7               x1 = 7
+00600113 // 0004          addi x2, x0, 6               x2 = 6
+022081B3 // 0008          mul x3, x1, x2               x3 = 42
+FF900213 // 000C          addi x4, x0, -7              x4 = -7
+022202B3 // 0010          mul x5, x4, x2               x5 = -42
+02221333 // 0014          mulh x6, x4, x2              x6 = -1
+022223B3 // 0018          mulhsu x7, x4, x2            x7 = -1
+02223433 // 001C          mulhu x8, x4, x2             x8 = 5
+
+// 2. The other way round: only mulhsu gives another result
+024114B3 // 0020          mulh x9, x2, x4              x9 = -1
+02412533 // 0024          mulhsu x10, x2, x4           x10 = 5
+024135B3 // 0028          mulhu x11, x2, x4            x11 = 5
+
+// 3. Both negative, and the limits of 32 bits
+02420633 // 002C          mul x12, x4, x4              x12 = 49
+024216B3 // 0030          mulh x13, x4, x4             x13 = 0
+02423733 // 0034          mulhu x14, x4, x4            x14 = -14
+800007B7 // 0038          lui x15, 0x80000             x15 = 0x80000000
+02F79833 // 003C          mulh x16, x15, x15           x16 = 0x40000000
+02F7A8B3 // 0040          mulhsu x17, x15, x15         x17 = 0xC0000000
+02F7B933 // 0044          mulhu x18, x15, x15          x18 = 0x40000000
+02F789B3 // 0048          mul x19, x15, x15            x19 = 0
+
+// 4. The product is used 1, 2 and 3 instructions later
+022081B3 // 004C          mul x3, x1, x2               x3 = 42
+00118A13 // 0050          addi x20, x3, 1              x20 = 43
+021081B3 // 0054          mul x3, x1, x1               x3 = 49
+00100A93 // 0058          addi x21, x0, 1              x21 = 1
+01518A33 // 005C          add x20, x3, x21             x20 = 50
+022101B3 // 0060          mul x3, x2, x2               x3 = 36
+00200A93 // 0064          addi x21, x0, 2              x21 = 2
+00300B13 // 0068          addi x22, x0, 3              x22 = 3
+01518A33 // 006C          add x20, x3, x21             x20 = 38
+
+// 5. Both numbers come from 1 and 2 instructions before, and then change
+00B00093 // 0070          addi x1, x0, 11              x1 = 11
+00D00113 // 0074          addi x2, x0, 13              x2 = 13
+022081B3 // 0078          mul x3, x1, x2               x3 = 143
+01100093 // 007C          addi x1, x0, 17              x1 = 17
+01300113 // 0080          addi x2, x0, 19              x2 = 19
+021101B3 // 0084          mul x3, x2, x1               x3 = 323
+06400093 // 0088          addi x1, x0, 100             x1 = 100
+021080B3 // 008C          mul x1, x1, x1               x1 = 10000
+021080B3 // 0090          mul x1, x1, x1               x1 = 0x05F5E100
+021080B3 // 0094          mul x1, x1, x1               x1 = 0x6FC10000
+0210B133 // 0098          mulhu x2, x1, x1             x2 = 0x30C8EF81
+
+// 6. A loaded value is multiplied at once, and the product is stored at once
+14100293 // 009C          addi x5, x0, 321             x5 = 321
+00502023 // 00A0          sw x5, 0(x0)                 memory[0] = 0x141
+00000293 // 00A4          addi x5, x0, 0               x5 = 0
+00002283 // 00A8          lw x5, 0(x0)                 x5 = 321
+02528333 // 00AC          mul x6, x5, x5               x6 = 0x00019281
+00602223 // 00B0          sw x6, 4(x0)                 memory[4] = 0x19281
+00402383 // 00B4          lw x7, 4(x0)                 x7 = 0x00019281
+0273B433 // 00B8          mulhu x8, x7, x7             x8 = 2
+
+// 7. The product is an address, a condition and a jump target
+00400093 // 00BC          addi x1, x0, 4               x1 = 4
+01900113 // 00C0          addi x2, x0, 25              x2 = 25
+022081B3 // 00C4          mul x3, x1, x2               x3 = 100
+0011A023 // 00C8          sw x1, 0(x3)                 memory[100] = 0x4
+022081B3 // 00CC          mul x3, x1, x2               x3 = 100
+0001A203 // 00D0          lw x4, 0(x3)                 x4 = 4
+022081B3 // 00D4          mul x3, x1, x2               x3 = 100
+02218063 // 00D8          beq x3, x2, wrong            not taken
+00100293 // 00DC          addi x5, x0, 1               x5 = 1
+00000317 // 00E0          auipc x6, 0                  x6 = 224
+00100393 // 00E4          addi x7, x0, 1               x7 = 1
+02730333 // 00E8          mul x6, x6, x7               x6 = 224
+01030467 // 00EC          jalr x8, 16(x6)              x8 = 240, jump to 00F0
+06428293 // 00F0          addi x5, x5, 100             x5 = 101
+
+// 8. A multiplication after a taken jump must do nothing
+00C0006F // 00F4          jal x0, over                 jump to 0100
+022102B3 // 00F8  wrong:  mul x5, x2, x2               skipped
+021082B3 // 00FC          mul x5, x1, x1               skipped
+02210033 // 0100  over:   mul x0, x2, x2               x0 stays 0
+000004B3 // 0104          add x9, x0, x0               x9 = 0
+
+// 9. The CPU counts a multiplication as one instruction
+B0202573 // 0108          csrrs x10, minstret, x0      x10 = 64
+022081B3 // 010C          mul x3, x1, x2               x3 = 100
+022181B3 // 0110          mul x3, x3, x2               x3 = 2500
+B02025F3 // 0114          csrrs x11, minstret, x0      x11 = 67
+40A58633 // 0118          sub x12, x11, x10            x12 = 3
+
+// 10. An interrupt comes one cycle later each time, so it also hits the middle of a
+
+// multiplication. x9 = 0xFFC raises it, see tb/testbench.sv
+000014B7 // 011C          lui x9, 0x1                  x9 = 4096
+FFC48493 // 0120          addi x9, x9, -4              x9 = 4092
+028000EF // 0124          jal x1, setup                x1 = 296, jump to 014C
+34202A73 // 0128          csrrs x20, mcause, x0        runs 30 times
+34102AF3 // 012C          csrrs x21, mepc, x0          runs 30 times
+001C8C93 // 0130          addi x25, x25, 1             runs 30 times
+0004A023 // 0134          sw x0, 0(x9)                 runs 30 times
+039C8C33 // 0138          mul x24, x25, x25            runs 30 times
+00000013 // 013C          addi x0, x0, 0               runs 30 times
+00000013 // 0140          addi x0, x0, 0               runs 30 times
+00000013 // 0144          addi x0, x0, 0               runs 30 times
+30200073 // 0148          mret                         runs 30 times
+30509073 // 014C  setup:  csrrw x0, mtvec, x1          writes only the CSR
+FFF00413 // 0150          addi x8, x0, -1              x8 = -1
+30441073 // 0154          csrrw x0, mie, x8            writes only the CSR
+00000C93 // 0158          addi x25, x0, 0              x25 = 0
+00000613 // 015C          addi x12, x0, 0              x12 = 0
+00000793 // 0160          addi x15, x0, 0              x15 = 0
+00200513 // 0164          addi x10, x0, 2              x10 = 2
+01E00593 // 0168          addi x11, x0, 30             x11 = 30
+00300693 // 016C          addi x13, x0, 3              x13 = 3
+30046073 // 0170          csrrsi x0, mstatus, 8        writes only the CSR
+00160613 // 0174  loop:   addi x12, x12, 1             runs 30 times
+00A4A023 // 0178          sw x10, 0(x9)                runs 30 times
+00560713 // 017C          addi x14, x12, 5             runs 31 times
+02D70833 // 0180          mul x16, x14, x13            runs 31 times
+02E80833 // 0184          mul x16, x16, x14            runs 31 times
+030438B3 // 0188          mulhu x17, x8, x16           runs 31 times
+011787B3 // 018C          add x15, x15, x17            runs 31 times
+00002903 // 0190          lw x18, 0(x0)                runs 31 times
+02C90933 // 0194          mul x18, x18, x12            runs 31 times
+012787B3 // 0198          add x15, x15, x18            runs 31 times
+00000013 // 019C  wait:   addi x0, x0, 0               runs 151 times
+FECCCEE3 // 01A0          blt x25, x12, wait           runs 151 times
+10050513 // 01A4          addi x10, x10, 0x100         runs 30 times
+FFF58593 // 01A8          addi x11, x11, -1            runs 30 times
+FC0594E3 // 01AC          bne x11, x0, loop            runs 30 times
+00F02423 // 01B0          sw x15, 8(x0)                memory[8] = 0x2F508
+01902623 // 01B4          sw x25, 12(x0)               memory[12] = 0x1E
+30047073 // 01B8          csrrci x0, mstatus, 8        writes only the CSR
+
+// 11. All pairs of eight numbers, 64 in total
+10000A13 // 01BC          addi x20, x0, 256            x20 = 256
+000000B7 // 01C0          lui x1, 0x0                  x1 = 0
+00008093 // 01C4          addi x1, x1, 0               x1 = 0
+001A2023 // 01C8          sw x1, 0(x20)                memory[256] = 0x0
+000000B7 // 01CC          lui x1, 0x0                  x1 = 0
+00108093 // 01D0          addi x1, x1, 1               x1 = 1
+001A2223 // 01D4          sw x1, 4(x20)                memory[260] = 0x1
+000000B7 // 01D8          lui x1, 0x0                  x1 = 0
+FFF08093 // 01DC          addi x1, x1, -1              x1 = -1
+001A2423 // 01E0          sw x1, 8(x20)                memory[264] = 0xFFFFFFFF
+800000B7 // 01E4          lui x1, 0x80000              x1 = 0x80000000
+00008093 // 01E8          addi x1, x1, 0               x1 = 0x80000000
+001A2623 // 01EC          sw x1, 12(x20)               memory[268] = 0x80000000
+800000B7 // 01F0          lui x1, 0x80000              x1 = 0x80000000
+FFF08093 // 01F4          addi x1, x1, -1              x1 = 0x7FFFFFFF
+001A2823 // 01F8          sw x1, 16(x20)               memory[272] = 0x7FFFFFFF
+000100B7 // 01FC          lui x1, 0x10                 x1 = 65536
+FFF08093 // 0200          addi x1, x1, -1              x1 = 65535
+001A2A23 // 0204          sw x1, 20(x20)               memory[276] = 0xFFFF
+000100B7 // 0208          lui x1, 0x10                 x1 = 65536
+00008093 // 020C          addi x1, x1, 0               x1 = 65536
+001A2C23 // 0210          sw x1, 24(x20)               memory[280] = 0x10000
+89ABD0B7 // 0214          lui x1, 0x89ABD              x1 = 0x89ABD000
+DEF08093 // 0218          addi x1, x1, -529            x1 = 0x89ABCDEF
+001A2E23 // 021C          sw x1, 28(x20)               memory[284] = 0x89ABCDEF
+020A0A93 // 0220          addi x21, x20, 32            x21 = 288
+000A0B13 // 0224          addi x22, x20, 0             x22 = 256
+000B2083 // 0228  first:  lw x1, 0(x22)                runs 8 times
+000A0B93 // 022C          addi x23, x20, 0             runs 8 times
+000BA103 // 0230  second: lw x2, 0(x23)                runs 64 times
+022081B3 // 0234          mul x3, x1, x2               runs 64 times
+02209233 // 0238          mulh x4, x1, x2              runs 64 times
+0220A2B3 // 023C          mulhsu x5, x1, x2            runs 64 times
+0220B333 // 0240          mulhu x6, x1, x2             runs 64 times
+004B8B93 // 0244          addi x23, x23, 4             runs 64 times
+FF5B94E3 // 0248          bne x23, x21, second         runs 64 times
+004B0B13 // 024C          addi x22, x22, 4             runs 8 times
+FD5B1CE3 // 0250          bne x22, x21, first          runs 8 times
+
+// 12. The end
+0000006F // 0254  stop:   jal x0, stop                 end: jumps to itself

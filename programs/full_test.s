@@ -168,7 +168,7 @@ addi x28, x28, 4
 csrrw x0, mepc, x28
 mret
 traps: csrrw x0, mtvec, x28
-.word 0x021080B3 # mul x1, x1, x1 (not yet)
+.word 0x041080B3 # add with a wrong funct7
 ecall
 .word 0x00002063 # branch with funct3 = 2
 .word 0x00003003 # load with funct3 = 3

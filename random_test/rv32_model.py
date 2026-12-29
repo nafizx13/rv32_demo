@@ -190,7 +190,7 @@ def generate(seed):
 
     size = sum(map(len, blocks))
     while size < NUM_INSTR:
-        kind = rnd.choice(["op", "op", "op", "opi", "opi", "load", "load", "load", "store",
+        kind = rnd.choice(["op", "op", "op", "mul", "mul", "mul", "opi", "opi", "load", "load", "load", "store",
                            "store", "branch", "branch", "jal", "jalr", "upper", "loop", "other",
                            "pointer", "pointer", "csr", "csr", "mret", "mtvec", "other", "after"]
                           + ["enable", "enable", "wfi"] * irq)
@@ -202,6 +202,13 @@ def generate(seed):
             f7 = rnd.choice([0, 0x20]) if f3 in (0, 5) else 0
             rs1, rs2 = reg(), reg()          # Before dst(), which changes recent
             blk = [enc_r(f7, f3, dst(), rs1, rs2)]
+        elif kind == "mul":                  # Sometimes with one of the numbers at a limit
+            blk, rs1, rs2 = [], reg(), reg()
+            if rnd.random() < 0.3:
+                rs2 = rnd.randrange(1, 30)
+                blk = [rnd.choice([enc_u(0x37, rs2, 0x80000), addi(rs2, 0, rnd.choice([-1, 0, 1]))])]
+                rs1, rs2 = rnd.choice([(rs1, rs2), (rs2, rs1), (rs2, rs2)])
+            blk.append(enc_r(1, rnd.randrange(4), dst(), rs1, rs2))
         elif kind == "opi":
             f3, imm = rnd.randrange(8), rnd.getrandbits(12)
             if f3 == 1:
@@ -274,7 +281,7 @@ def generate(seed):
             blk = [csr_op(7, 0, MSTATUS, 8), enc_u(0x17, TMP, 0), addi(TMP, TMP, 20), csr_op(1, 0, MEPC, TMP), MRET,
                    rnd.choice([addi(dst(), 0, 1), enc_s(2, BASE, reg(), 0), csr_op(5, 0, MSCRATCH, 1)])]
         elif kind == "after":                # Thrown away after a jump, so it must do nothing
-            blk = [("jal", dst(), 1, 0), rnd.choice([MRET, ECALL, EBREAK, 0, csr_op(1, dst(), MSCRATCH, reg()),
+            blk = [("jal", dst(), 1, 0), rnd.choice([MRET, enc_r(1, 0, dst(), reg(), reg()), ECALL, EBREAK, 0, csr_op(1, dst(), MSCRATCH, reg()),
                                                      csr_op(5, 0, MEPC, 4), enc_s(2, BASE, reg(), 0)])]
         elif kind == "mtvec":                # Any value, and back to the handler at once
             rd = rnd.randrange(1, 30)
@@ -289,7 +296,8 @@ def generate(seed):
                    csr_op(rnd.choice([6, 7]), 0, MSTATUS, 8), WFI]
         else:                                # fence, ecall, ebreak or an illegal instruction
             blk = [rnd.choice([0x0000000F, 0x0000100F, ECALL, EBREAK, ECALL, EBREAK, 0x105000F3, 0x000000F3, 0x00108073,
-                               0x02208133, 0x00000000, 0xFFFFFFFF, 0x00003003, 0x00002063])]
+                               0x0220C133, 0x00000000, 0xFFFFFFFF, 0x00003003, 0x00002063,
+                               enc_r(rnd.choice([2, 3, 5, 9, 17, 33, 65]), rnd.randrange(8), 1, 2, 3)])]  # Wrong funct7
         blocks.append(blk)
         size += len(blk)
     num = len(blocks)
@@ -329,6 +337,13 @@ def alu(f3, a, b, alt):
     if f3 == 5: return (signed(a) >> sh if alt else a >> sh) & MASK
     if f3 == 6: return a | b
     return a & b
+
+def multiply(f3, a, b):
+    """mul, mulh, mulhsu, mulhu. Python numbers have no size limit."""
+    if f3 == 0: return a * b & MASK
+    if f3 == 1: return signed(a) * signed(b) >> 32 & MASK
+    if f3 == 2: return signed(a) * b >> 32 & MASK
+    return a * b >> 32
 
 def taken(f3, a, b):
     return {0: a == b, 1: a != b, 4: signed(a) < signed(b), 5: signed(a) >= signed(b),
@@ -379,6 +394,8 @@ def run(prog, max_cycles, actual=None):
             trap = (1 << 31 | irq, 0) if irq != "wfi must wait" else (0, 0)
         elif op == 0x33 and (f7 == 0 or (f7 == 0x20 and f3 in (0, 5))):
             result = alu(f3, a, b, f7 == 0x20)
+        elif op == 0x33 and f7 == 1 and f3 < 4:
+            result = multiply(f3, a, b)
         elif op == 0x13 and (f3 not in (1, 5) or f7 == 0 or (f7 == 0x20 and f3 == 5)):
             result = alu(f3, a, imm_i & MASK, f3 == 5 and f7 == 0x20)
         elif op == 0x37:                                   # lui
@@ -459,9 +476,10 @@ HAZARDS = ["result used 1 instruction later", "result used 2 instructions later"
            "x0 written, then read (must be 0)", "return address used at once",
            "taken branch or jump", "CSR written, then read at once",
            "old CSR value used at once", "new value for a CSR used at once",
-           "load, used at once as jump address"]
+           "load, used at once as jump address", "product used at once",
+           "new value multiplied at once", "loaded value multiplied at once"]
 TRAPS = ["illegal instruction", "ecall", "ebreak", "misaligned load", "misaligned store", "misaligned jump",
-         "external interrupt", "timer interrupt", "software interrupt"]
+         "external interrupt", "timer interrupt", "software interrupt", "interrupt instead of a multiplication"]
 
 def count_hazards(trace):
     """Count the cases in which a pipeline needs a result before it is stored.
@@ -470,7 +488,7 @@ def count_hazards(trace):
     different from the result.
     """
     count, x = [0] * (len(HAZARDS) + len(TRAPS)), [0] * 32
-    last = []                                # (rd, opcode, value, value is new), newest first
+    last = []                                # (rd, opcode, value, value is new), newest first. Multiply: 0x133
     csr_before = None                        # CSR written by the instruction before
     for n, line in enumerate(trace):
         f = line.split()
@@ -494,18 +512,22 @@ def count_hazards(trace):
             count[9] += ahead[0] == 0 and last[0][1] in (0x6F, 0x67)
             count[12] += ahead[0] == 0 and last[0][1] == 0x73
             count[13] += ahead[0] == 0 and op == 0x73
+            count[15] += ahead[0] == 0 and last[0][1] == 0x133
+            count[16] += ahead[0] == 0 and op == 0x33 and w >> 25 == 1
+            count[17] += ahead[0] == 0 and op == 0x33 and w >> 25 == 1 and last[0][1] == 0x03
         if f[8] == "1":
             name = trap_name(w)
             if f[9] == "1":
                 name = {"11": "external", "7": "timer"}.get(f[10], "software") + " interrupt"
             count[len(HAZARDS) + TRAPS.index(name)] += 1
+            count[-1] += f[9] == "1" and op == 0x33 and w >> 25 == 1
         if n + 1 < len(trace):
             count[10] += int(trace[n + 1].split()[0], 16) != int(f[0], 16) + 4
         is_csr = op == 0x73 and f[8] == "0"
         count[11] += is_csr and csr_before == w >> 20
         csr_before = w >> 20 if is_csr and (w >> 12 & 3 == 1 or w >> 15 & 31) else None
         rd, value = int(f[3]) if f[2] == "1" else None, int(f[4], 16)
-        last.insert(0, (rd, op, value, rd is not None and x[rd] != value))
+        last.insert(0, (rd, 0x133 if op == 0x33 and w >> 25 == 1 else op, value, rd is not None and x[rd] != value))
         del last[3:]
         if rd:
             x[rd] = value

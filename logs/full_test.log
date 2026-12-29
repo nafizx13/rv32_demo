@@ -303,7 +303,7 @@ cycle  pc        instr     label   assembly                      check expected 
   400  0000024c  0330000f          fence rw, rw                  ok    
   401  00000250  01400e6f          jal x28, traps                ok    x28 = 596 jump to 00000264
   404  00000264  305e1073  traps:  csrrw x0, mtvec, x28          ok    CSR 305 = 00000254 
-  405  00000268  021080b3          mul x1, x1, x1 (not yet)      ok    trap 2, handler at 00000254
+  405  00000268  041080b3          add with a wrong funct7       ok    trap 2, handler at 00000254
   408  00000254  34102e73          csrrs x28, mepc, x0           ok    x28 = 616 
   409  00000258  004e0e13          addi x28, x28, 4              ok    x28 = 620 
   410  0000025c  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 0000026c 
@@ -442,12 +442,13 @@ x28 = 436
 x29 = 473
 x30 = 510
 x31 = -795
-Coverage: 37 of 37 instructions used, plus 1 fence, 15 CSR, 7 traps and 0 interrupts
-  beq   taken 2, not taken 1
-  bne   taken 13, not taken 3
-  blt   taken 10, not taken 3
-  bge   taken 5, not taken 8
-  bltu  taken 7, not taken 5
-  bgeu  taken 2, not taken 1
+Coverage: 37 of 41 instructions used, plus 1 fence, 15 CSR, 7 traps and 0 interrupts
+  Not used, so not tested: mul    mulh   mulhsu mulhu 
+  beq    taken 2, not taken 1
+  bne    taken 13, not taken 3
+  blt    taken 10, not taken 3
+  bge    taken 5, not taken 8
+  bltu   taken 7, not taken 5
+  bgeu   taken 2, not taken 1
 TEST PASSED: 392 instructions in 542 cycles, 22929 checks, 0 errors
-tb/testbench.sv:853: $finish called at 5430000 (1ps)
+tb/testbench.sv:869: $finish called at 5430000 (1ps)

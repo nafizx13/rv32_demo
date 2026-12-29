@@ -18,6 +18,7 @@ module rv32_id_ex_reg (
   input  logic        id_branch,    // Jump only if the condition is true
   input  logic        id_jump,      // Always jump
   input  logic        id_csr,       // Read and write a CSR
+  input  logic        id_mul,       // Multiply
   input  logic        id_ecall,     // ecall
   input  logic        id_ebreak,    // ebreak
   input  logic        id_mret,      // Return from the trap handler
@@ -27,7 +28,7 @@ module rv32_id_ex_reg (
   input  logic        id_alu_b_sel, // ALU input B, B_*
   input  logic [3:0]  id_alu_op,    // ALU operation, ALU_*
   input  logic [1:0]  id_wb_sel,    // Value written to rd, WB_*
-  input  logic [2:0]  id_funct3,    // Branch type, or load and store size
+  input  logic [2:0]  id_funct3,    // Kind of branch, load, store, CSR or multiply
   input  logic [4:0]  id_rd,        // Destination register
   input  logic [4:0]  id_rs1,       // rs1 field, the constant of some CSR instructions
   input  logic [1:0]  id_rs1_sel,   // Where rs1 will come from, FWD_*
@@ -43,6 +44,7 @@ module rv32_id_ex_reg (
   output logic        ex_branch,    // Jump only if the condition is true
   output logic        ex_jump,      // Always jump
   output logic        ex_csr,       // Read and write a CSR
+  output logic        ex_mul,       // Multiply
   output logic        ex_ecall,     // ecall
   output logic        ex_ebreak,    // ebreak
   output logic        ex_mret,      // Return from the trap handler
@@ -53,7 +55,7 @@ module rv32_id_ex_reg (
   output logic        ex_alu_b_sel, // ALU input B, B_*
   output logic [3:0]  ex_alu_op,    // ALU operation, ALU_*
   output logic [1:0]  ex_wb_sel,    // Value written to rd, WB_*
-  output logic [2:0]  ex_funct3,    // Branch type, or load and store size
+  output logic [2:0]  ex_funct3,    // Kind of branch, load, store, CSR or multiply
   output logic [4:0]  ex_rd,        // Destination register
   output logic [4:0]  ex_rs1,       // rs1 field, the constant of some CSR instructions
   output logic [1:0]  ex_rs1_sel,   // Where rs1 comes from, FWD_*
@@ -69,27 +71,27 @@ module rv32_id_ex_reg (
   // A bubble sets them to 0, so the instruction cannot write a register or memory,
   // cannot jump, and cannot cause a trap.
   // ex_valid is 1 for every instruction and 0 for a bubble.
-  logic [11:0] control;   // All control signals together
-  logic [11:0] control_q; // The same signals, one clock edge later
+  logic [12:0] control;   // All control signals together
+  logic [12:0] control_q; // The same signals, one clock edge later
 
-  assign control[11:0] = {id_reg_write, id_mem_read, id_mem_write, id_branch,
-                          id_jump, id_csr, id_ecall, id_ebreak, id_mret,
+  assign control[12:0] = {id_reg_write, id_mem_read, id_mem_write, id_branch,
+                          id_jump, id_csr, id_mul, id_ecall, id_ebreak, id_mret,
                           id_wfi, id_illegal, 1'b1}
-                         & {12{~bubble}};
+                         & {13{~bubble}};
 
   dff # (
-    .FLOP_WIDTH  ( 12    ),
-    .RESET_VALUE ( 12'd0 )
+    .FLOP_WIDTH  ( 13    ),
+    .RESET_VALUE ( 13'd0 )
   ) u_control (
     .clk   ( clk             ),
     .rst_n ( rst_n           ),
     .en    ( en              ),
-    .d     ( control[11:0]   ),
-    .q     ( control_q[11:0] )
+    .d     ( control[12:0]   ),
+    .q     ( control_q[12:0] )
   );
 
   assign {ex_reg_write, ex_mem_read, ex_mem_write, ex_branch, ex_jump, ex_csr,
-          ex_ecall, ex_ebreak, ex_mret, ex_wfi, ex_illegal, ex_valid} = control_q[11:0];
+          ex_mul, ex_ecall, ex_ebreak, ex_mret, ex_wfi, ex_illegal, ex_valid} = control_q[12:0];
 
   // Logic 2: Everything else
   // In a bubble these values are not used, so they need no special case.

@@ -4,7 +4,7 @@
 // Instantiates: dff, mux, rv32_if_id_reg, rv32_id_ex_reg, rv32_ex_mem_reg,
 //               rv32_mem_wb_reg, rv32_hazard_unit, rv32_forward_unit,
 //               rv32_instruction_decoder, rv32_regfile, rv32_imm_gen, rv32_alu,
-//               rv32_branch_unit, rv32_trap_unit, rv32_csr,
+//               rv32_multiplier, rv32_branch_unit, rv32_trap_unit, rv32_csr,
 //               rv32_retire_pipe (simulation only)
 // Description :
 //   Five-stage RV32I pipeline: fetch, decode, execute, memory, write-back. Up to
@@ -20,7 +20,8 @@
 //   An instruction that can't be executed causes a trap: it changes nothing, the
 //   reason is saved in the CSRs, and the CPU goes on at the trap handler (mtvec).
 //   An interrupt does the same to the instruction that is in execute at that moment.
-//   wfi waits in execute until there is an interrupt.
+//   wfi waits in execute until there is an interrupt, and a multiplication for two
+//   cycles.
 //   The retire_ outputs exist only when RV32_RETIRE_PORT is defined. They report
 //   every finished instruction to the testbenches.
 //------------------------------------------------------------------------------
@@ -73,7 +74,7 @@ module rv32_core
   // The other signals are driven by the hazard unit in Logic 5, and by the trap unit
   // in Logic 9.
   logic       pipe_en;     // 1: both memories are ready
-  logic       ex_wait;     // 1: the instruction in execute is not finished, from Logic 10
+  logic       ex_wait;     // 1: the instruction in execute is not finished, from Logic 11
   logic       ex_en;       // 1: execute can take a new instruction
   logic       id_stall;    // 1: the instruction in decode waits for a loaded value
   logic       fetch_en;    // 0: the instruction in decode stays there
@@ -94,8 +95,8 @@ module rv32_core
   logic [31:0] if_pc_plus4;
   logic [31:0] if_pc_next;
   logic [31:0] ex_alu_result; // Jump target, from Logic 8
-  logic [31:0] ex_mtvec_pc;   // Trap handler, from Logic 10
-  logic [31:0] ex_mepc_pc;    // Back to the program, from Logic 10
+  logic [31:0] ex_mtvec_pc;   // Trap handler, from Logic 11
+  logic [31:0] ex_mepc_pc;    // Back to the program, from Logic 11
 
   dff # (
     .FLOP_WIDTH  ( 32       ),
@@ -159,6 +160,7 @@ module rv32_core
   logic        id_branch;
   logic        id_jump;
   logic        id_csr;
+  logic        id_mul;
   logic        id_ecall;
   logic        id_ebreak;
   logic        id_mret;
@@ -200,6 +202,7 @@ module rv32_core
     .branch    ( id_branch         ),
     .jump      ( id_jump           ),
     .csr       ( id_csr            ),
+    .mul       ( id_mul            ),
     .ecall     ( id_ecall          ),
     .ebreak    ( id_ebreak         ),
     .mret      ( id_mret           ),
@@ -215,7 +218,7 @@ module rv32_core
     .imm     ( id_imm[31:0]    )
   );
 
-  // The write port belongs to the instruction in write-back, see Logic 13.
+  // The write port belongs to the instruction in write-back, see Logic 14.
   logic        wb_reg_write;
   logic        wb_we;         // Write the register now
   logic [1:0]  wb_wb_sel;
@@ -249,6 +252,7 @@ module rv32_core
   logic        ex_branch;
   logic        ex_jump;
   logic        ex_csr;
+  logic        ex_mul;
   logic        ex_ecall;
   logic        ex_ebreak;
   logic        ex_mret;
@@ -323,6 +327,7 @@ module rv32_core
     .id_branch    ( id_branch         ),
     .id_jump      ( id_jump           ),
     .id_csr       ( id_csr            ),
+    .id_mul       ( id_mul            ),
     .id_ecall     ( id_ecall          ),
     .id_ebreak    ( id_ebreak         ),
     .id_mret      ( id_mret           ),
@@ -348,6 +353,7 @@ module rv32_core
     .ex_branch    ( ex_branch         ),
     .ex_jump      ( ex_jump           ),
     .ex_csr       ( ex_csr            ),
+    .ex_mul       ( ex_mul            ),
     .ex_ecall     ( ex_ecall          ),
     .ex_ebreak    ( ex_ebreak         ),
     .ex_mret      ( ex_mret           ),
@@ -461,7 +467,7 @@ module rv32_core
   logic [31:0] ex_trap_tval;
   logic [1:0]  ex_addr_low;   // Lowest two bits of the ALU sum
   logic        ex_irq;        // 1: an interrupt is taken instead of the instruction
-  logic        irq_request;   // An interrupt must be taken, from Logic 10
+  logic        irq_request;   // An interrupt must be taken, from Logic 11
   logic [3:0]  irq_cause;
 
   assign ex_addr_low[1:0] = ex_alu_a[1:0] + ex_alu_b[1:0];
@@ -505,22 +511,47 @@ module rv32_core
   // Only while the pipeline moves. Otherwise a trap would be seen several times.
   assign trap = ex_trap & pipe_en;
 
-  // Logic 10: Execute, CSRs and the result
+  // Logic 10: Execute, multiply
+  // A multiplication needs three cycles, so the instruction waits in execute for two.
+  // The multiplier also works while a memory is not ready.
+  logic        ex_mul_done;
+  logic [31:0] ex_mul_result;
+
+  rv32_multiplier u_multiplier (
+    .clk       ( clk                 ),
+    .rst_n     ( rst_n               ),
+    .mul       ( ex_mul              ),
+    .leave     ( ex_en               ),
+    .funct3    ( ex_funct3[2:0]      ),
+    .rs1_value ( ex_rs1_value[31:0]  ),
+    .rs2_value ( ex_rs2_value[31:0]  ),
+    .done      ( ex_mul_done         ),
+    .result    ( ex_mul_result[31:0] )
+  );
+
+  // Logic 11: Execute, CSRs and the result
   // The CSR address is in the immediate, and the constant of csrrwi, csrrsi and
   // csrrci is in the rs1 field. So a CSR instruction needs no new data signals.
-  // The old value of the CSR takes the place of the ALU result. From here on it is
-  // treated like one, so it is also forwarded. mem_alu_result and wb_alu_result
-  // hold either of the two.
+  // The old value of the CSR or the product takes the place of the ALU result. From here
+  // on it is treated like one, so it is also forwarded. mem_alu_result and wb_alu_result
+  // hold any of the three.
   // wfi waits until an interrupt is waiting that is enabled in mie. mstatus.MIE does not
   // matter for that, as RISC-V requires.
+  // A multiplication waits until it is done. An interrupt does not wait for it, but
+  // replaces it. It has changed nothing yet, so it can start again later.
   logic             irq_waiting;
   logic             mem_bubble;    // Nothing goes to memory: a trap, or execute waits
   logic             ex_done;       // An instruction leaves execute without a trap
   logic [31:0]      ex_csr_data;   // Old value of the CSR
-  logic [1:0][31:0] result_mux_in;
+  logic             wfi_wait;
+  logic             mul_wait;
+  logic [1:0]       result_sel;
+  logic [3:0][31:0] result_mux_in;
   logic [31:0]      ex_result;
 
-  assign ex_wait    = ex_wfi & ~irq_waiting;
+  assign wfi_wait   = ex_wfi & ~irq_waiting;
+  assign mul_wait   = ex_mul & ~ex_mul_done & ~ex_irq;
+  assign ex_wait    = wfi_wait | mul_wait;
   assign mem_bubble = ex_trap | ex_wait;
   assign ex_done    = ex_valid & ~mem_bubble & pipe_en;
 
@@ -553,17 +584,20 @@ module rv32_core
 
   assign result_mux_in[0][31:0] = ex_alu_result[31:0];
   assign result_mux_in[1][31:0] = ex_csr_data[31:0];
+  assign result_mux_in[2][31:0] = ex_mul_result[31:0];
+  assign result_mux_in[3][31:0] = 32'd0; // Not used
+  assign result_sel[1:0]        = {ex_mul, ex_csr};
 
   mux # (
     .DATA_WIDTH ( 32 ),
-    .SEL_WIDTH  ( 1  )
+    .SEL_WIDTH  ( 2  )
   ) u_result_mux (
     .in  ( result_mux_in   ),
-    .sel ( ex_csr          ),
+    .sel ( result_sel[1:0] ),
     .out ( ex_result[31:0] )
   );
 
-  // Logic 11: Execute to memory
+  // Logic 12: Execute to memory
   rv32_ex_mem_reg u_ex_mem_reg (
     .clk            ( clk                  ),
     .rst_n          ( rst_n                ),
@@ -589,7 +623,7 @@ module rv32_core
     .mem_rs2_data   ( mem_rs2_data[31:0]   )
   );
 
-  // Logic 12: Memory
+  // Logic 13: Memory
   // The ALU result is the address, and rs2 is the value to store. A store is
   // written at the next clock edge. A loaded value arrives in write-back.
   assign dmem_en               = pipe_en;
@@ -615,7 +649,7 @@ module rv32_core
     .wb_alu_result  ( wb_alu_result[31:0]  )
   );
 
-  // Logic 13: Write-back
+  // Logic 14: Write-back
   // Chooses the value written to rd.
   logic [3:0][31:0] wb_mux_in;
 
@@ -637,7 +671,7 @@ module rv32_core
   assign wb_we = wb_reg_write & pipe_en;
 
 `ifdef RV32_RETIRE_PORT
-  // Logic 14: Retire port
+  // Logic 15: Retire port
   // Only for simulation: the CPU itself does not use it, and it does not exist
   // unless RV32_RETIRE_PORT is defined.
   logic [31:0] ex_next_pc;

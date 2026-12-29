@@ -27,7 +27,7 @@
 // 3. Illegal instructions
 00000000 // 0044          all zeros                    trap: illegal instruction
 FFFFFFFF // 0048          all ones                     trap: illegal instruction
-021080B3 // 004C          mul x1, x1, x1 (not yet)     trap: illegal instruction
+061080B3 // 004C          neither add nor mul: funct7 = 3 trap: illegal instruction
 7C009173 // 0050          CSR 0x7C0 does not exist     trap: illegal instruction
 000000F3 // 0054          ecall with rd = x1           trap: illegal instruction
 00108073 // 0058          ebreak with rs1 = x1         trap: illegal instruction

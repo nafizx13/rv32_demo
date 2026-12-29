@@ -6,7 +6,7 @@ commands, limits and roadmap.
 
 ## Commands
 
-- `make all`: lint, unit tests, five programs, 100 random programs and the official tests,
+- `make all`: lint, unit tests, six programs, 100 random programs and the official tests,
   with fast and with slow memories. Run it after every
   RTL change. It must end with `ALL PASSED`
 - `make lint`, `make test HEX=...`, `make unit`, `make random SEEDS=N`. `WAIT=1` makes the
@@ -134,7 +134,8 @@ commands, limits and roadmap.
 ## Next: Stage 3, traps and M
 
 - Build order: 1. official RV32I tests (done), 2. CSRs (done), 3. exceptions and `mret` (done),
-  4. interrupts and `wfi` (done), 5. multiply, 6. divide, 7. official tests for M and machine mode
+  4. interrupts and `wfi` (done), 5. multiply (done),
+  6. divide, 7. official tests for M and machine mode
 - Only machine mode
 - CSRs are read and written in execute. The old value replaces the ALU result before EX/MEM,
   so forwarding needs no change. The CSR address is the immediate, and the constant of
@@ -150,7 +151,7 @@ commands, limits and roadmap.
   empty, it waits for the next instruction, because `mepc` needs its address. `wfi` is never
   replaced, so the program goes on behind it
 - `ex_wait` = 1: execute keeps its instruction, bubbles go to memory, and the older
-  instructions finish. Multiply and divide will use it too
+  instructions finish. `wfi` and multiply use it, and divide will too
 - `fetch_en` does not depend on `ex_redirect`, which is known late in the cycle. The PC is
   always enabled when execute moves, and during a stall its mux gives the old PC
 - Decode decides where execute gets rs1 and rs2 from (`rv32_forward_unit`), and the answer goes
@@ -162,3 +163,9 @@ commands, limits and roadmap.
   watching the CPU from outside
 - A misaligned load or store causes a trap
 - Multiply and divide take several cycles, so that the clock stays above 60 MHz
+- `rv32_multiplier` stores both numbers in its first cycle, because forwarded values are gone
+  after it. One signed 33 x 33 multiplication is enough for all four instructions
+- An interrupt replaces a multiplication at once instead of waiting for it. Nothing has changed
+  yet, so it can start again. Divide will do the same
+- The product goes through `u_result_mux` like a CSR value, so forwarding needs no change
+- `misa` shows M only when divide works too

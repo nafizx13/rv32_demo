@@ -3,9 +3,9 @@
 // Type        : Constants only, no hardware
 // Instantiates: None
 // Description :
-//   Constants shared by the CPU modules: opcodes, ALU operations, immediate
-//   formats, ALU input selects, forwarding selects, write-back selects, next PC
-//   selects, trap reasons and CSR addresses.
+//   Constants shared by the CPU modules: opcodes, ALU operations, multiplier states,
+//   immediate formats, ALU input selects, forwarding selects, write-back selects,
+//   next PC selects, trap reasons and CSR addresses.
 //   Compile this file before the modules that import it.
 //------------------------------------------------------------------------------
 package rv32_pkg;
@@ -34,6 +34,11 @@ package rv32_pkg;
   localparam logic [3:0] ALU_SRA  = 4'b1_101;
   localparam logic [3:0] ALU_OR   = 4'b0_110;
   localparam logic [3:0] ALU_AND  = 4'b0_111;
+
+  // States of the multiplier
+  localparam logic [1:0] MUL_IDLE = 2'd0;  // Waits for a multiply instruction
+  localparam logic [1:0] MUL_BUSY = 2'd1;  // Multiplies
+  localparam logic [1:0] MUL_DONE = 2'd2;  // The result is ready
 
   // Immediate format
   localparam logic [2:0] IMM_I = 3'd0;
@@ -96,7 +101,8 @@ package rv32_pkg;
   localparam logic [11:0] CSR_MCYCLEH   = 12'hB80;  // Clock cycles, bits 63:32
   localparam logic [11:0] CSR_MINSTRETH = 12'hB82;  // Finished instructions, bits 63:32
 
-  // misa: 32 bits wide, and only the base instructions (I)
+  // misa: 32 bits wide, and only the base instructions (I). M means multiply and divide,
+  // so it stays 0 until divide works too
   localparam logic [31:0] MISA_VALUE = 32'h4000_0100;
 
 endpackage

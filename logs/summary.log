@@ -6,13 +6,15 @@ logs/full_test.log:TEST PASSED: 392 instructions in 542 cycles, 22929 checks, 0 
 logs/csr_test.log:TEST PASSED: 129 instructions in 167 cycles, 7867 checks, 0 errors
 logs/trap_test.log:TEST PASSED: 397 instructions in 571 cycles, 24050 checks, 0 errors
 logs/irq_test.log:TEST PASSED: 2499 instructions in 3694 cycles, 149416 checks, 0 errors
+logs/mul_test.log:TEST PASSED: 1399 instructions in 2850 cycles, 113121 checks, 0 errors
 logs/basic_test_wait.log:TEST PASSED: 8 instructions in 28 cycles, 2132 checks, 0 errors
 logs/full_test_wait.log:TEST PASSED: 392 instructions in 995 cycles, 39690 checks, 0 errors
 logs/csr_test_wait.log:TEST PASSED: 129 instructions in 292 cycles, 12492 checks, 0 errors
 logs/trap_test_wait.log:TEST PASSED: 397 instructions in 1022 cycles, 40737 checks, 0 errors
 logs/irq_test_wait.log:TEST PASSED: 2499 instructions in 6533 cycles, 254459 checks, 0 errors
-PASS: seeds 1 to 100, 86677 instructions, no differences
-PASS: seeds 1 to 100, 89038 instructions, no differences, slow memories
+logs/mul_test_wait.log:TEST PASSED: 1365 instructions in 3912 cycles, 152279 checks, 0 errors
+PASS: seeds 1 to 100, 86903 instructions, no differences
+PASS: seeds 1 to 100, 89112 instructions, no differences, slow memories
 PASS: all 41 official RV32I tests passed
 PASS: all 41 official RV32I tests passed, slow memories
 ALL PASSED

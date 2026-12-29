@@ -180,7 +180,7 @@ FD4A9EE3 // 0234          bne x21, x20, outer          runs 4 times
 341E1073 // 025C          csrrw x0, mepc, x28          runs 7 times
 30200073 // 0260          mret                         runs 7 times
 305E1073 // 0264  traps:  csrrw x0, mtvec, x28         writes only the CSR
-021080B3 // 0268          mul x1, x1, x1 (not yet)     trap: illegal instruction
+041080B3 // 0268          add with a wrong funct7      trap: illegal instruction
 00000073 // 026C          ecall                        trap: ecall
 00002063 // 0270          branch with funct3 = 2       trap: illegal instruction
 00003003 // 0274          load with funct3 = 3         trap: illegal instruction
