@@ -4,8 +4,8 @@
 // Instantiates: None
 // Description :
 //   Constants shared by the CPU modules: opcodes, ALU operations, immediate
-//   formats, ALU input selects, forwarding selects, write-back selects and CSR
-//   addresses.
+//   formats, ALU input selects, forwarding selects, write-back selects, next PC
+//   selects, trap reasons and CSR addresses.
 //   Compile this file before the modules that import it.
 //------------------------------------------------------------------------------
 package rv32_pkg;
@@ -21,7 +21,7 @@ package rv32_pkg;
   localparam logic [6:0] OPC_BRANCH = 7'b1100011;
   localparam logic [6:0] OPC_JALR   = 7'b1100111;
   localparam logic [6:0] OPC_JAL    = 7'b1101111;
-  localparam logic [6:0] OPC_SYSTEM = 7'b1110011;  // CSR instructions
+  localparam logic [6:0] OPC_SYSTEM = 7'b1110011;  // CSR instructions, ecall, ebreak, mret
 
   // ALU operation: {instr[30], funct3}, so R-type maps directly
   localparam logic [3:0] ALU_ADD  = 4'b0_000;
@@ -60,6 +60,20 @@ package rv32_pkg;
   localparam logic [1:0] WB_ALU = 2'd0;
   localparam logic [1:0] WB_MEM = 2'd1;  // loads
   localparam logic [1:0] WB_PC4 = 2'd2;  // jal, jalr: return address
+
+  // Next PC
+  localparam logic [1:0] PC_PLUS4 = 2'd0;  // Next instruction
+  localparam logic [1:0] PC_JUMP  = 2'd1;  // Jump target
+  localparam logic [1:0] PC_TRAP  = 2'd2;  // Trap handler, mtvec
+  localparam logic [1:0] PC_MRET  = 2'd3;  // Back to the program, mepc
+
+  // Reason of a trap, for mcause
+  localparam logic [3:0] CAUSE_JUMP    = 4'd0;   // Misaligned jump target
+  localparam logic [3:0] CAUSE_ILLEGAL = 4'd2;   // Illegal instruction
+  localparam logic [3:0] CAUSE_EBREAK  = 4'd3;   // ebreak
+  localparam logic [3:0] CAUSE_LOAD    = 4'd4;   // Misaligned load
+  localparam logic [3:0] CAUSE_STORE   = 4'd6;   // Misaligned store
+  localparam logic [3:0] CAUSE_ECALL   = 4'd11;  // ecall in machine mode
 
   // CSR addresses, instr[31:20]
   localparam logic [11:0] CSR_MSTATUS   = 12'h300;  // Interrupt enable

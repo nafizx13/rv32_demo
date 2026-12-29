@@ -105,16 +105,22 @@ B0005073 // 0158          csrrwi x0, mcycle, 0         writes only the CSR
 B00022F3 // 015C          csrrs x5, mcycle, x0         x5 = clock cycles
 0142B313 // 0160          sltiu x6, x5, 20             x6 = 1
 
-// 8. Illegal: these change nothing
-04D00093 // 0164          addi x1, x0, 77              x1 = 77
-34009073 // 0168          csrrw x0, mscratch, x1       writes only the CSR
-F1409073 // 016C          csrrw x0, mhartid, x1: read-only illegal, changes nothing
-F1416173 // 0170          csrrsi x2, mhartid, 2: read-only illegal, changes nothing
-7C009173 // 0174          csrrw x2, 0x7C0, x1: does not exist illegal, changes nothing
-30202173 // 0178          csrrs x2, medeleg, x0: does not exist illegal, changes nothing
-B0102173 // 017C          csrrs x2, 0xB01, x0: does not exist illegal, changes nothing
-C0002173 // 0180          csrrs x2, cycle, x0: does not exist illegal, changes nothing
-3400C173 // 0184          funct3 = 4: not an instruction illegal, changes nothing
-340021F3 // 0188          csrrs x3, mscratch, x0       x3 = 77
-B0202273 // 018C          csrrs x4, minstret, x0       x4 = 12
-0000006F // 0190  stop:   jal x0, stop                 end: jumps to itself
+// 8. Illegal: these cause a trap, and the handler skips them
+01400E6F // 0164          jal x28, traps               x28 = 360, jump to 0178
+34102E73 // 0168          csrrs x28, mepc, x0          runs 7 times
+004E0E13 // 016C          addi x28, x28, 4             runs 7 times
+341E1073 // 0170          csrrw x0, mepc, x28          runs 7 times
+30200073 // 0174          mret                         runs 7 times
+305E1073 // 0178  traps:  csrrw x0, mtvec, x28         writes only the CSR
+04D00093 // 017C          addi x1, x0, 77              x1 = 77
+34009073 // 0180          csrrw x0, mscratch, x1       writes only the CSR
+F1409073 // 0184          csrrw x0, mhartid, x1: read-only trap: illegal instruction
+F1416173 // 0188          csrrsi x2, mhartid, 2: read-only trap: illegal instruction
+7C009173 // 018C          csrrw x2, 0x7C0, x1: does not exist trap: illegal instruction
+30202173 // 0190          csrrs x2, medeleg, x0: does not exist trap: illegal instruction
+B0102173 // 0194          csrrs x2, 0xB01, x0: does not exist trap: illegal instruction
+C0002173 // 0198          csrrs x2, cycle, x0: does not exist trap: illegal instruction
+3400C173 // 019C          funct3 = 4: not an instruction trap: illegal instruction
+340021F3 // 01A0          csrrs x3, mscratch, x0       x3 = 77
+B0202273 // 01A4          csrrs x4, minstret, x0       x4 = 42
+0000006F // 01A8  stop:   jal x0, stop                 end: jumps to itself

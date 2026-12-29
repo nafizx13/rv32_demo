@@ -55,7 +55,7 @@ def result_text(code, pc, runs, next_pc):
         return "runs %d times" % len(runs[pc])
     f = runs[pc][0]
     if f[8] == "1":
-        return "illegal, changes nothing"
+        return "trap: " + model.trap_name(code)
     op, parts = code & 127, []
     if f[5] == "1":
         size = {0: 0xFF, 1: 0xFFFF, 2: 0xFFFFFFFF}[code >> 12 & 7]
@@ -65,6 +65,8 @@ def result_text(code, pc, runs, next_pc):
     elif f[2] == "1" and f[3] != "0":
         value = model.signed(int(f[4], 16))
         parts.append("x%s = %s" % (f[3], value if abs(value) < 100000 else "0x" + f[4].upper()))
+    elif code == model.MRET:
+        parts.append("back to %04X" % next_pc[pc])
     elif op == 0x73:
         parts.append("writes only the CSR")
     elif f[2] == "1" and op not in (0x6F, 0x67):

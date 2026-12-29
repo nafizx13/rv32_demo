@@ -9,10 +9,10 @@
 //   checks an instruction when retire_valid = 1, so it does not matter how many
 //   cycles an instruction takes.
 //   Checkers for every finished instruction:
-//     1. Which one   : PC, PC is a multiple of 4, instruction, illegal
+//     1. Which one   : PC, PC is a multiple of 4, instruction, trap
 //     2. Register    : write enable, register number and value
 //     3. Store       : write enable, address and value
-//     4. Next PC     : every branch and jump
+//     4. Next PC     : every branch, jump, trap and mret
 //     5. After the clock edge: all 32 registers
 //   In a cycle without a finished instruction: the CPU reports nothing
 //   Checkers outside the program:
@@ -45,12 +45,12 @@ module testbench;
   logic        clk;
   logic        rst_n;
   logic [31:0] pc;
-  logic        illegal;
+  logic        trap;
   logic        retire_valid;
   logic [31:0] retire_pc;
   logic [31:0] retire_instr;
   logic [31:0] retire_next_pc;
-  logic        retire_illegal;
+  logic        retire_trap;
   logic        retire_reg_write;
   logic [4:0]  retire_rd;
   logic [31:0] retire_rd_data;
@@ -64,12 +64,12 @@ module testbench;
     .clk              ( clk              ),
     .rst_n            ( rst_n            ),
     .pc               ( pc               ),
-    .illegal          ( illegal          ),
+    .trap             ( trap             ),
     .retire_valid     ( retire_valid     ),
     .retire_pc        ( retire_pc        ),
     .retire_instr     ( retire_instr     ),
     .retire_next_pc   ( retire_next_pc   ),
-    .retire_illegal   ( retire_illegal   ),
+    .retire_trap      ( retire_trap      ),
     .retire_reg_write ( retire_reg_write ),
     .retire_rd        ( retire_rd        ),
     .retire_rd_data   ( retire_rd_data   ),
@@ -105,6 +105,10 @@ module testbench;
   logic [31:0] e_mem_value;     // Only the bytes that are stored
   integer      e_mem_size;      // 1, 2 or 4 bytes
   logic        e_misaligned;
+  logic        e_trap;          // Causes a trap, so it changes nothing else
+  logic [31:0] e_cause;         // For mcause
+  logic [31:0] e_tval;          // For mtval
+  logic        e_mret;
   logic        e_jump;          // The CPU must jump
   logic [31:0] e_next_pc;
   logic        e_csr;           // CSR instruction
@@ -189,6 +193,10 @@ module testbench;
       e_mem_value  = 32'd0;
       e_mem_size   = 4;
       e_misaligned = 1'b0;
+      e_trap       = 1'b0;
+      e_cause      = 32'd0;
+      e_tval       = 32'd0;
+      e_mret       = 1'b0;
       e_csr        = 1'b0;
       e_csr_write  = 1'b0;
       e_csr_addr   = w[31:20];
@@ -262,6 +270,11 @@ module testbench;
         32'b????????????_?????_110_?????_1110011: begin e_name = "csrrsi"; e_csr = 1; a = {27'd0, w[19:15]}; end
         32'b????????????_?????_111_?????_1110011: begin e_name = "csrrci"; e_csr = 1; a = {27'd0, w[19:15]}; end
 
+        // Traps on purpose, and the way back
+        32'h0000_0073: begin e_name = "ecall";  e_trap = 1; e_cause = 32'd11; end
+        32'h0010_0073: begin e_name = "ebreak"; e_trap = 1; e_cause = 32'd3;  end
+        32'h3020_0073: begin e_name = "mret";   e_mret = 1; e_next_pc = csr_value(12'h341); end
+
         default: e_illegal = 1'b1;
       endcase
 
@@ -314,6 +327,23 @@ module testbench;
           3'b110:  e_jump = (a < b);
           default: e_jump = (a >= b);
         endcase
+
+      // Traps: the instruction changes nothing, and the program goes on at mtvec
+      if (e_illegal) begin
+        e_trap = 1'b1;  e_cause = 32'd2;
+      end
+      if (e_misaligned) begin
+        e_trap = 1'b1;  e_cause = e_mem_write ? 32'd6 : 32'd4;  e_tval = e_mem_write ? e_mem_addr : adr;
+      end
+      if (e_jump && e_next_pc[1:0] != 2'b00) begin
+        e_trap = 1'b1;  e_cause = 32'd0;  e_tval = e_next_pc;
+      end
+      if (e_trap) begin
+        e_reg_write = 1'b0;
+        e_mem_write = 1'b0;
+        e_jump      = 1'b0;
+        e_next_pc   = csr_value(12'h305);
+      end
     end
   endtask
 
@@ -325,7 +355,14 @@ module testbench;
       if (e_mem_write)
         for (k = 0; k < e_mem_size; k = k + 1)
           m_mem[(e_mem_addr + k) & 32'hFFF] = e_mem_value[8*k +: 8];
-      if (!e_illegal) m_instret = m_instret + 64'd1; // The write comes after counting
+      if (!e_trap) m_instret = m_instret + 64'd1; // The write comes after counting
+      if (e_trap) begin
+        m_csr[12'h341] = m_pc;
+        m_csr[12'h342] = e_cause;
+        m_csr[12'h343] = e_tval;
+        m_csr[12'h300] = m_csr[12'h300][3] ? 32'h80 : 32'h0;  // MPIE = MIE, MIE = 0
+      end
+      if (e_mret) m_csr[12'h300] = m_csr[12'h300][7] ? 32'h88 : 32'h80; // MIE = MPIE, MPIE = 1
       if (e_csr_write)
         case (e_csr_addr)
           MINSTRET:        m_instret[31:0]  = e_csr_value;
@@ -367,8 +404,7 @@ module testbench;
       check("PC",                    retire_pc,                      m_pc);
       check("PC lowest 2 bits",      {30'd0, retire_pc[1:0]},        32'd0);
       check("instruction",           retire_instr,                   e_instr);
-      check("illegal",               {31'd0, retire_illegal},        {31'd0, e_illegal});
-      check("illegal output",        {31'd0, illegal},               {31'd0, e_illegal});
+      check("trap",                  {31'd0, retire_trap},           {31'd0, e_trap});
 
       // 2. Register write
       check("register write enable", {31'd0, retire_reg_write},      {31'd0, e_reg_write});
@@ -393,7 +429,7 @@ module testbench;
         check("store value",         retire_mem_data & mask,         e_mem_value);
       end
 
-      // 4. Next PC: every branch and jump
+      // 4. Next PC: every branch, jump, trap and mret
       check("next PC",               retire_next_pc,                 e_next_pc);
     end
   endtask
@@ -402,7 +438,7 @@ module testbench;
   task check_empty;
     begin
       check("retire_valid without an instruction", {31'd0, retire_valid},     32'd0);
-      check("illegal without an instruction",      {31'd0, illegal},          32'd0);
+      check("trap without an instruction",         {31'd0, retire_trap},      32'd0);
       check("register write without instruction",  {31'd0, retire_reg_write}, 32'd0);
       check("store without an instruction",        {31'd0, retire_mem_write}, 32'd0);
     end
@@ -496,6 +532,8 @@ module testbench;
       if (e_mem_write)                 $write("memory[%0d] = %0d ", e_mem_addr, $signed(e_mem_value));
       if (e_csr_write)                 $write("CSR %03x = %08x ", e_csr_addr, e_csr_value);
       if (e_jump)                      $write("jump to %08x", e_next_pc);
+      if (e_trap)                      $write("trap %0d, handler at %08x", e_cause, e_next_pc);
+      if (e_mret)                      $write("back to %08x", e_next_pc);
       $write("\n");
     end
   endtask
@@ -508,8 +546,9 @@ module testbench;
   integer used     [0:NUM_NAMES-1]; // How many times each instruction ran
   integer taken    [0:NUM_NAMES-1]; // Branches only
   integer n_fence;
-  integer n_illegal;
   integer n_csr;
+  integer n_trap;
+  integer cpu_traps;  // Cycles with trap = 1, the output of rv32_top
 
   // The 37 instructions, 5 letters each, with branches as numbers 0 to 5
   localparam [8*5*NUM_NAMES-1:0] NAMES = {
@@ -533,9 +572,9 @@ module testbench;
           used[k] = used[k] + 1;
           if (e_jump) taken[k] = taken[k] + 1;
         end
-      if (e_illegal)         n_illegal = n_illegal + 1;
       if (e_name == "fence") n_fence   = n_fence + 1;
       if (e_csr)             n_csr     = n_csr + 1;
+      if (e_trap)            n_trap    = n_trap + 1;
     end
   endtask
 
@@ -545,8 +584,8 @@ module testbench;
     begin
       n_used = 0;
       for (k = 0; k < NUM_NAMES; k = k + 1) if (used[k] != 0) n_used = n_used + 1;
-      $display("Coverage: %0d of %0d instructions used, plus %0d fence, %0d CSR and %0d illegal",
-               n_used, NUM_NAMES, n_fence, n_csr, n_illegal);
+      $display("Coverage: %0d of %0d instructions used, plus %0d fence, %0d CSR and %0d traps",
+               n_used, NUM_NAMES, n_fence, n_csr, n_trap);
       if (n_used != NUM_NAMES) begin
         $write("  Not used, so not tested:");
         for (k = 0; k < NUM_NAMES; k = k + 1) if (used[k] == 0) $write(" %0s", name_of(k));
@@ -605,8 +644,9 @@ module testbench;
       taken[i] = 0;
     end
     n_fence   = 0;
-    n_illegal = 0;
     n_csr     = 0;
+    n_trap    = 0;
+    cpu_traps = 0;
 
     checks = 0;
     errors = 0;
@@ -629,6 +669,7 @@ module testbench;
       #1; // Middle of the cycle: all signals are stable
       cycle   = cycle + 1;
       waiting = waiting + 1;
+      if (trap !== 1'b0) cpu_traps = cpu_traps + 1;
 
       if (retire_valid === 1'b1) begin
         finished = finished + 1;
@@ -642,9 +683,9 @@ module testbench;
         else begin
           check_instruction;
           count_instruction;
-          if (e_misaligned) begin
+          if (e_trap && e_next_pc == 32'd0) begin
             errors = errors + 1;
-            $display("  ERROR: the program uses a misaligned address, which the CPU does not support yet");
+            $display("  ERROR: trap %0d, but the program has not set the address of a trap handler in mtvec", e_cause);
           end
           if (finished <= MAX_PRINT || errors != 0) print_instruction;
           if (finished == MAX_PRINT) $display("  ... more instructions are checked but not printed");
@@ -679,6 +720,7 @@ module testbench;
     end
 
     if (errors == 0) check_final_memory;
+    if (errors == 0) check("number of cycles with trap = 1", cpu_traps, n_trap);
 
     // The verdict of an official test, see official_tests/riscv_test.h
     verdict = dut.u_core.u_regfile.regs[3];

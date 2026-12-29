@@ -10,8 +10,8 @@
 //     csrrs, csrrsi: new value = old value with the operand bits set to 1
 //     csrrc, csrrci: new value = old value with the operand bits set to 0
 //   The decoder has already checked that the CSR exists and may be written.
-//   mstatus, mie, mtvec, mepc, mcause and mtval have no effect yet. Traps and
-//   interrupts will use them.
+//   At a trap, the CPU itself writes mepc, mcause, mtval and mstatus.
+//   mie has no effect yet. Interrupts will use it.
 //------------------------------------------------------------------------------
 module rv32_csr
   import rv32_pkg::*;
@@ -25,6 +25,13 @@ module rv32_csr
   input  logic [4:0]  rs1,        // Register number, or the constant of csrrwi, csrrsi, csrrci
   input  logic [31:0] rs1_value,  // Newest value of rs1
   input  logic        instr_done, // A valid instruction leaves execute, for minstret
+  input  logic        trap,       // The instruction in execute causes a trap
+  input  logic        mret,       // The instruction in execute is mret
+  input  logic [31:0] trap_pc,    // Its address, for mepc
+  input  logic [3:0]  trap_cause, // Reason, for mcause
+  input  logic [31:0] trap_tval,  // Wrong address or 0, for mtval
+  output logic [31:0] mtvec_pc,   // Address of the trap handler
+  output logic [31:0] mepc_pc,    // Address to go back to
   output logic [31:0] read_data   // Old value of the CSR
 );
 
@@ -75,13 +82,24 @@ module rv32_csr
     endcase
   end
 
+  // An instruction that causes a trap is never a CSR instruction, because an illegal
+  // CSR access has csr = 0. So write, take_trap and take_mret are never 1 together.
+  logic take_trap; // The trap happens at this clock edge
+  logic take_mret;
+
+  assign take_trap = trap & en;
+  assign take_mret = mret & en;
+
   assign write = csr & en & ((funct3[1:0] == 2'b01) | (rs1[4:0] != 5'd0));
 
   // Logic 3: Interrupt enables
   // mstatus: bit 3 (MIE) enables all interrupts, bit 7 (MPIE) keeps its old value
   //   during a trap. Bits 12:11 (MPP) are always 11: there is only machine mode.
+  //   Trap: MPIE = MIE, MIE = 0, so the trap handler is not interrupted.
+  //   mret: MIE = MPIE, MPIE = 1.
   // mie: one enable each for the external, timer and software interrupt.
   logic       wr_mstatus;
+  logic [1:0] mstatus_hw; // Written by the CPU, at a trap or mret
   logic [1:0] mstatus_d;
   logic       mstatus_mpie;
   logic       mstatus_mie;
@@ -91,8 +109,9 @@ module rv32_csr
   logic       mie_mtie;
   logic       mie_msie;
 
-  assign wr_mstatus     = write & sel_mstatus;
-  assign mstatus_d[1:0] = {new_value[7], new_value[3]};
+  assign wr_mstatus      = (write & sel_mstatus) | take_trap | take_mret;
+  assign mstatus_hw[1:0] = trap ? {mstatus_mie, 1'b0} : {1'b1, mstatus_mpie};
+  assign mstatus_d[1:0]  = (trap | mret) ? mstatus_hw[1:0] : {new_value[7], new_value[3]};
   assign wr_mie         = write & sel_mie;
   assign mie_d[2:0]     = {new_value[11], new_value[7], new_value[3]};
 
@@ -127,6 +146,7 @@ module rv32_csr
   // Logic 4: Trap registers
   // Addresses of instructions are multiples of 4, so mtvec and mepc do not store
   // bits 1:0. They read as 0.
+  // A trap writes mepc, mcause and mtval. Bit 31 of mcause is 0 for an exception.
   logic        wr_mtvec;
   logic        wr_mscratch;
   logic        wr_mepc;
@@ -140,9 +160,17 @@ module rv32_csr
 
   assign wr_mtvec    = write & sel_mtvec;
   assign wr_mscratch = write & sel_mscratch;
-  assign wr_mepc     = write & sel_mepc;
-  assign wr_mcause   = write & sel_mcause;
-  assign wr_mtval    = write & sel_mtval;
+  assign wr_mepc     = (write & sel_mepc)   | take_trap;
+  assign wr_mcause   = (write & sel_mcause) | take_trap;
+  assign wr_mtval    = (write & sel_mtval)  | take_trap;
+
+  logic [31:2] mepc_d;
+  logic [31:0] mcause_d;
+  logic [31:0] mtval_d;
+
+  assign mepc_d[31:2]   = trap ? trap_pc[31:2]            : new_value[31:2];
+  assign mcause_d[31:0] = trap ? {28'd0, trap_cause[3:0]} : new_value[31:0];
+  assign mtval_d[31:0]  = trap ? trap_tval[31:0]          : new_value[31:0];
 
   dff # (
     .FLOP_WIDTH  ( 30    ),
@@ -173,7 +201,7 @@ module rv32_csr
     .clk   ( clk             ),
     .rst_n ( rst_n           ),
     .en    ( wr_mepc         ),
-    .d     ( new_value[31:2] ),
+    .d     ( mepc_d[31:2]    ),
     .q     ( mepc[31:2]      )
   );
 
@@ -184,7 +212,7 @@ module rv32_csr
     .clk   ( clk             ),
     .rst_n ( rst_n           ),
     .en    ( wr_mcause       ),
-    .d     ( new_value[31:0] ),
+    .d     ( mcause_d[31:0]  ),
     .q     ( mcause[31:0]    )
   );
 
@@ -195,15 +223,18 @@ module rv32_csr
     .clk   ( clk             ),
     .rst_n ( rst_n           ),
     .en    ( wr_mtval        ),
-    .d     ( new_value[31:0] ),
+    .d     ( mtval_d[31:0]   ),
     .q     ( mtval[31:0]     )
   );
+
+  assign mtvec_pc[31:0] = {mtvec[31:2], 2'b00};
+  assign mepc_pc[31:0]  = {mepc[31:2], 2'b00};
 
   // Logic 5: Counters
   // mcycle counts clock cycles, also while the pipeline stands still. minstret
   // counts finished instructions. Both have 64 bits, in two CSRs of 32 bits.
-  // minstret already counts in execute, because every valid instruction that leaves
-  // execute will finish. So a program always reads the exact number of instructions
+  // minstret already counts in execute, because every instruction that leaves execute
+  // without a trap will finish. So a program always reads the exact number of instructions
   // before the read.
   // A write is more important than counting.
   logic [63:0] mcycle;
@@ -250,9 +281,9 @@ module rv32_csr
       ({32{sel_mstatus}}   & {19'd0, 2'b11, 3'd0, mstatus_mpie, 3'd0, mstatus_mie, 3'd0})
     | ({32{sel_misa}}      & MISA_VALUE)
     | ({32{sel_mie}}       & {20'd0, mie_meie, 3'd0, mie_mtie, 3'd0, mie_msie, 3'd0})
-    | ({32{sel_mtvec}}     & {mtvec[31:2], 2'b00})
+    | ({32{sel_mtvec}}     & mtvec_pc[31:0])
     | ({32{sel_mscratch}}  & mscratch[31:0])
-    | ({32{sel_mepc}}      & {mepc[31:2], 2'b00})
+    | ({32{sel_mepc}}      & mepc_pc[31:0])
     | ({32{sel_mcause}}    & mcause[31:0])
     | ({32{sel_mtval}}     & mtval[31:0])
     | ({32{sel_mcycle}}    & mcycle[31:0])

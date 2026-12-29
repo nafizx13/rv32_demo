@@ -16,18 +16,18 @@ module rv32_retire_pipe (
   input  logic        ex_bubble,        // Decode: 1 puts an empty instruction into execute
   input  logic [31:0] ex_pc,            // Execute: address of the instruction
   input  logic [31:0] ex_next_pc,       // Execute: address of the instruction after it
+  input  logic        ex_trap,          // Execute: the instruction causes a trap
   input  logic        mem_write,        // Memory: store
   input  logic [31:0] mem_addr,         // Memory: store address
   input  logic [31:0] mem_store_data,   // Memory: value of rs2
-  input  logic        wb_illegal,       // Write-back: not a valid instruction
   input  logic        wb_reg_write,     // Write-back: write rd
   input  logic [4:0]  wb_rd,            // Write-back: register number
   input  logic [31:0] wb_data,          // Write-back: value
-  output logic        retire_valid,     // An instruction finishes in this cycle
+  output logic        retire_valid,     // An instruction finishes in this cycle, or has caused a trap
   output logic [31:0] retire_pc,        // Its address
   output logic [31:0] retire_instr,     // The instruction itself
   output logic [31:0] retire_next_pc,   // Address of the instruction after it
-  output logic        retire_illegal,   // It is not valid and changes nothing
+  output logic        retire_trap,      // It has caused a trap and changes nothing
   output logic        retire_reg_write, // It writes a register
   output logic [4:0]  retire_rd,        // Register number
   output logic [31:0] retire_rd_data,   // Value written to the register
@@ -61,63 +61,65 @@ module rv32_retire_pipe (
 
   // Logic 2: Execute to memory
   logic        mem_valid;
+  logic        mem_trap;
   logic [31:0] mem_instr;
   logic [31:0] mem_pc;
   logic [31:0] mem_next_pc;
 
-  logic [96:0] mem_info;   // What goes to memory
-  logic [96:0] mem_info_q; // The same signals, one clock edge later
+  logic [97:0] mem_info;   // What goes to memory
+  logic [97:0] mem_info_q; // The same signals, one clock edge later
 
-  assign mem_info[96:0] = {ex_valid, ex_instr[31:0], ex_pc[31:0],
+  assign mem_info[97:0] = {ex_valid, ex_trap, ex_instr[31:0], ex_pc[31:0],
                            ex_next_pc[31:0]};
 
   dff # (
-    .FLOP_WIDTH  ( 97    ),
-    .RESET_VALUE ( 97'd0 )
+    .FLOP_WIDTH  ( 98    ),
+    .RESET_VALUE ( 98'd0 )
   ) u_mem (
     .clk   ( clk              ),
     .rst_n ( rst_n            ),
     .en    ( en               ),
-    .d     ( mem_info[96:0]   ),
-    .q     ( mem_info_q[96:0] )
+    .d     ( mem_info[97:0]   ),
+    .q     ( mem_info_q[97:0] )
   );
 
-  assign {mem_valid, mem_instr[31:0], mem_pc[31:0], mem_next_pc[31:0]} = mem_info_q[96:0];
+  assign {mem_valid, mem_trap, mem_instr[31:0], mem_pc[31:0], mem_next_pc[31:0]} = mem_info_q[97:0];
 
   // Logic 3: Memory to write-back
-  logic [161:0] wb_info;   // What goes to write-back
-  logic [161:0] wb_info_q; // The same signals, one clock edge later
+  logic         wb_valid;
+  logic         wb_trap;
+  logic         wb_mem_write;
 
-  assign wb_info[161:0] = {mem_valid, mem_instr[31:0], mem_pc[31:0],
+  logic [162:0] wb_info;   // What goes to write-back
+  logic [162:0] wb_info_q; // The same signals, one clock edge later
+
+  assign wb_info[162:0] = {mem_valid, mem_trap, mem_instr[31:0], mem_pc[31:0],
                            mem_next_pc[31:0], mem_write, mem_addr[31:0],
                            mem_store_data[31:0]};
 
   dff # (
-    .FLOP_WIDTH  ( 162    ),
-    .RESET_VALUE ( 162'd0 )
+    .FLOP_WIDTH  ( 163    ),
+    .RESET_VALUE ( 163'd0 )
   ) u_wb (
     .clk   ( clk              ),
     .rst_n ( rst_n            ),
     .en    ( en               ),
-    .d     ( wb_info[161:0]   ),
-    .q     ( wb_info_q[161:0] )
+    .d     ( wb_info[162:0]   ),
+    .q     ( wb_info_q[162:0] )
   );
 
-  logic wb_valid;
-  logic wb_mem_write;
-
-  assign {wb_valid, retire_instr[31:0], retire_pc[31:0],
+  assign {wb_valid, wb_trap, retire_instr[31:0], retire_pc[31:0],
           retire_next_pc[31:0], wb_mem_write, retire_mem_addr[31:0],
-          retire_mem_data[31:0]} = wb_info_q[161:0];
+          retire_mem_data[31:0]} = wb_info_q[162:0];
 
   // An instruction finishes only when the pipeline moves. Otherwise it would be
   // reported again in every cycle that it waits for a memory.
   assign retire_valid     = wb_valid     & en;
+  assign retire_trap      = wb_trap      & en;
   assign retire_mem_write = wb_mem_write & en;
 
   // Logic 4: Register write
   // Already in write-back, so no flops are needed.
-  assign retire_illegal       = wb_illegal;
   assign retire_reg_write     = wb_reg_write;
   assign retire_rd[4:0]       = wb_rd[4:0];
   assign retire_rd_data[31:0] = wb_data[31:0];

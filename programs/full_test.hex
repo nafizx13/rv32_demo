@@ -1,5 +1,5 @@
 // Test program for rv32_top: uses all 37 RV32I instructions, fence, and
-// seven illegal ones. x31 counts wrong branch paths until section 14, then
+// seven instructions that cause a trap. x31 counts wrong branch paths until section 14, then
 // becomes the sum of x1 to x30.
 // Code      Address  Instruction                  Result
 
@@ -172,90 +172,96 @@ FD4A9EE3 // 0234          bne x21, x20, outer          runs 4 times
 00CA2903 // 0244          lw x18, 12(x20)              x18 = 5
 010A2983 // 0248          lw x19, 16(x20)              x19 = 9
 
-// 12. fence does nothing. The others are illegal and must change nothing
+// 12. fence does nothing. The others cause a trap. The handler skips them
 0330000F // 024C          fence rw, rw
-021080B3 // 0250          mul x1, x1, x1 (Stage 3)     illegal, changes nothing
-00000073 // 0254          ecall (Stage 3)              illegal, changes nothing
-00002063 // 0258          branch with funct3 = 2       illegal, changes nothing
-00003003 // 025C          load with funct3 = 3         illegal, changes nothing
-00003023 // 0260          store with funct3 = 3        illegal, changes nothing
-40001033 // 0264          sll with a wrong funct7      illegal, changes nothing
-00000000 // 0268          all zeros                    illegal, changes nothing
+01400E6F // 0250          jal x28, traps               x28 = 596, jump to 0264
+34102E73 // 0254          csrrs x28, mepc, x0          runs 7 times
+004E0E13 // 0258          addi x28, x28, 4             runs 7 times
+341E1073 // 025C          csrrw x0, mepc, x28          runs 7 times
+30200073 // 0260          mret                         runs 7 times
+305E1073 // 0264  traps:  csrrw x0, mtvec, x28         writes only the CSR
+021080B3 // 0268          mul x1, x1, x1 (not yet)     trap: illegal instruction
+00000073 // 026C          ecall                        trap: ecall
+00002063 // 0270          branch with funct3 = 2       trap: illegal instruction
+00003003 // 0274          load with funct3 = 3         trap: illegal instruction
+00003023 // 0278          store with funct3 = 3        trap: illegal instruction
+40001033 // 027C          sll with a wrong funct7      trap: illegal instruction
+00000000 // 0280          all zeros                    trap: illegal instruction
 
 // 13. Long jumps, which use immediate bit 11
-18000AE3 // 026C          beq x0, x0, far              jump to 0C00
-001F8F93 // 0270          addi x31, x31, 1             skipped
-001D0D13 // 0274  back:   addi x26, x26, 1             x26 = 42
-0040006F // 0278          jal x0, regs                 jump to 027C
+16000EE3 // 0284          beq x0, x0, far              jump to 0C00
+001F8F93 // 0288          addi x31, x31, 1             skipped
+001D0D13 // 028C  back:   addi x26, x26, 1             x26 = 42
+0040006F // 0290          jal x0, regs                 jump to 0294
 
 // 14. Every register: write a different value to each, then add them all
-DCD00093 // 027C  regs:   addi x1, x0, -563            x1 = -563
-DF200113 // 0280          addi x2, x0, -526            x2 = -526
-E1700193 // 0284          addi x3, x0, -489            x3 = -489
-E3C00213 // 0288          addi x4, x0, -452            x4 = -452
-E6100293 // 028C          addi x5, x0, -415            x5 = -415
-E8600313 // 0290          addi x6, x0, -378            x6 = -378
-EAB00393 // 0294          addi x7, x0, -341            x7 = -341
-ED000413 // 0298          addi x8, x0, -304            x8 = -304
-EF500493 // 029C          addi x9, x0, -267            x9 = -267
-F1A00513 // 02A0          addi x10, x0, -230           x10 = -230
-F3F00593 // 02A4          addi x11, x0, -193           x11 = -193
-F6400613 // 02A8          addi x12, x0, -156           x12 = -156
-F8900693 // 02AC          addi x13, x0, -119           x13 = -119
-FAE00713 // 02B0          addi x14, x0, -82            x14 = -82
-FD300793 // 02B4          addi x15, x0, -45            x15 = -45
-FF800813 // 02B8          addi x16, x0, -8             x16 = -8
-01D00893 // 02BC          addi x17, x0, 29             x17 = 29
-04200913 // 02C0          addi x18, x0, 66             x18 = 66
-06700993 // 02C4          addi x19, x0, 103            x19 = 103
-08C00A13 // 02C8          addi x20, x0, 140            x20 = 140
-0B100A93 // 02CC          addi x21, x0, 177            x21 = 177
-0D600B13 // 02D0          addi x22, x0, 214            x22 = 214
-0FB00B93 // 02D4          addi x23, x0, 251            x23 = 251
-12000C13 // 02D8          addi x24, x0, 288            x24 = 288
-14500C93 // 02DC          addi x25, x0, 325            x25 = 325
-16A00D13 // 02E0          addi x26, x0, 362            x26 = 362
-18F00D93 // 02E4          addi x27, x0, 399            x27 = 399
-1B400E13 // 02E8          addi x28, x0, 436            x28 = 436
-1D900E93 // 02EC          addi x29, x0, 473            x29 = 473
-1FE00F13 // 02F0          addi x30, x0, 510            x30 = 510
-001F8FB3 // 02F4          add x31, x31, x1             x31 = -563
-002F8FB3 // 02F8          add x31, x31, x2             x31 = -1089
-003F8FB3 // 02FC          add x31, x31, x3             x31 = -1578
-004F8FB3 // 0300          add x31, x31, x4             x31 = -2030
-005F8FB3 // 0304          add x31, x31, x5             x31 = -2445
-006F8FB3 // 0308          add x31, x31, x6             x31 = -2823
-007F8FB3 // 030C          add x31, x31, x7             x31 = -3164
-008F8FB3 // 0310          add x31, x31, x8             x31 = -3468
-009F8FB3 // 0314          add x31, x31, x9             x31 = -3735
-00AF8FB3 // 0318          add x31, x31, x10            x31 = -3965
-00BF8FB3 // 031C          add x31, x31, x11            x31 = -4158
-00CF8FB3 // 0320          add x31, x31, x12            x31 = -4314
-00DF8FB3 // 0324          add x31, x31, x13            x31 = -4433
-00EF8FB3 // 0328          add x31, x31, x14            x31 = -4515
-00FF8FB3 // 032C          add x31, x31, x15            x31 = -4560
-010F8FB3 // 0330          add x31, x31, x16            x31 = -4568
-011F8FB3 // 0334          add x31, x31, x17            x31 = -4539
-012F8FB3 // 0338          add x31, x31, x18            x31 = -4473
-013F8FB3 // 033C          add x31, x31, x19            x31 = -4370
-014F8FB3 // 0340          add x31, x31, x20            x31 = -4230
-015F8FB3 // 0344          add x31, x31, x21            x31 = -4053
-016F8FB3 // 0348          add x31, x31, x22            x31 = -3839
-017F8FB3 // 034C          add x31, x31, x23            x31 = -3588
-018F8FB3 // 0350          add x31, x31, x24            x31 = -3300
-019F8FB3 // 0354          add x31, x31, x25            x31 = -2975
-01AF8FB3 // 0358          add x31, x31, x26            x31 = -2613
-01BF8FB3 // 035C          add x31, x31, x27            x31 = -2214
-01CF8FB3 // 0360          add x31, x31, x28            x31 = -1778
-01DF8FB3 // 0364          add x31, x31, x29            x31 = -1305
-01EF8FB3 // 0368          add x31, x31, x30            x31 = -795
+DCD00093 // 0294  regs:   addi x1, x0, -563            x1 = -563
+DF200113 // 0298          addi x2, x0, -526            x2 = -526
+E1700193 // 029C          addi x3, x0, -489            x3 = -489
+E3C00213 // 02A0          addi x4, x0, -452            x4 = -452
+E6100293 // 02A4          addi x5, x0, -415            x5 = -415
+E8600313 // 02A8          addi x6, x0, -378            x6 = -378
+EAB00393 // 02AC          addi x7, x0, -341            x7 = -341
+ED000413 // 02B0          addi x8, x0, -304            x8 = -304
+EF500493 // 02B4          addi x9, x0, -267            x9 = -267
+F1A00513 // 02B8          addi x10, x0, -230           x10 = -230
+F3F00593 // 02BC          addi x11, x0, -193           x11 = -193
+F6400613 // 02C0          addi x12, x0, -156           x12 = -156
+F8900693 // 02C4          addi x13, x0, -119           x13 = -119
+FAE00713 // 02C8          addi x14, x0, -82            x14 = -82
+FD300793 // 02CC          addi x15, x0, -45            x15 = -45
+FF800813 // 02D0          addi x16, x0, -8             x16 = -8
+01D00893 // 02D4          addi x17, x0, 29             x17 = 29
+04200913 // 02D8          addi x18, x0, 66             x18 = 66
+06700993 // 02DC          addi x19, x0, 103            x19 = 103
+08C00A13 // 02E0          addi x20, x0, 140            x20 = 140
+0B100A93 // 02E4          addi x21, x0, 177            x21 = 177
+0D600B13 // 02E8          addi x22, x0, 214            x22 = 214
+0FB00B93 // 02EC          addi x23, x0, 251            x23 = 251
+12000C13 // 02F0          addi x24, x0, 288            x24 = 288
+14500C93 // 02F4          addi x25, x0, 325            x25 = 325
+16A00D13 // 02F8          addi x26, x0, 362            x26 = 362
+18F00D93 // 02FC          addi x27, x0, 399            x27 = 399
+1B400E13 // 0300          addi x28, x0, 436            x28 = 436
+1D900E93 // 0304          addi x29, x0, 473            x29 = 473
+1FE00F13 // 0308          addi x30, x0, 510            x30 = 510
+001F8FB3 // 030C          add x31, x31, x1             x31 = -563
+002F8FB3 // 0310          add x31, x31, x2             x31 = -1089
+003F8FB3 // 0314          add x31, x31, x3             x31 = -1578
+004F8FB3 // 0318          add x31, x31, x4             x31 = -2030
+005F8FB3 // 031C          add x31, x31, x5             x31 = -2445
+006F8FB3 // 0320          add x31, x31, x6             x31 = -2823
+007F8FB3 // 0324          add x31, x31, x7             x31 = -3164
+008F8FB3 // 0328          add x31, x31, x8             x31 = -3468
+009F8FB3 // 032C          add x31, x31, x9             x31 = -3735
+00AF8FB3 // 0330          add x31, x31, x10            x31 = -3965
+00BF8FB3 // 0334          add x31, x31, x11            x31 = -4158
+00CF8FB3 // 0338          add x31, x31, x12            x31 = -4314
+00DF8FB3 // 033C          add x31, x31, x13            x31 = -4433
+00EF8FB3 // 0340          add x31, x31, x14            x31 = -4515
+00FF8FB3 // 0344          add x31, x31, x15            x31 = -4560
+010F8FB3 // 0348          add x31, x31, x16            x31 = -4568
+011F8FB3 // 034C          add x31, x31, x17            x31 = -4539
+012F8FB3 // 0350          add x31, x31, x18            x31 = -4473
+013F8FB3 // 0354          add x31, x31, x19            x31 = -4370
+014F8FB3 // 0358          add x31, x31, x20            x31 = -4230
+015F8FB3 // 035C          add x31, x31, x21            x31 = -4053
+016F8FB3 // 0360          add x31, x31, x22            x31 = -3839
+017F8FB3 // 0364          add x31, x31, x23            x31 = -3588
+018F8FB3 // 0368          add x31, x31, x24            x31 = -3300
+019F8FB3 // 036C          add x31, x31, x25            x31 = -2975
+01AF8FB3 // 0370          add x31, x31, x26            x31 = -2613
+01BF8FB3 // 0374          add x31, x31, x27            x31 = -2214
+01CF8FB3 // 0378          add x31, x31, x28            x31 = -1778
+01DF8FB3 // 037C          add x31, x31, x29            x31 = -1305
+01EF8FB3 // 0380          add x31, x31, x30            x31 = -795
 
 // 15. End: jump to itself
-0000006F // 036C  stop:   jal x0, stop                 end: jumps to itself
+0000006F // 0384  stop:   jal x0, stop                 end: jumps to itself
 
 // 16. Far section, reached from section 13 (address 0C00 = word 300 in hex)
 @300
 02900D13 // 0C00  far:    addi x26, x0, 41             x26 = 41
 008000EF // 0C04          jal x1, far2                 x1 = 3080, jump to 0C0C
 001F8F93 // 0C08          addi x31, x31, 1             skipped
-E68FF06F // 0C0C  far2:   jal x0, back                 jump to 0274
+E80FF06F // 0C0C  far2:   jal x0, back                 jump to 028C

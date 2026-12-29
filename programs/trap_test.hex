@@ -1,0 +1,141 @@
+// Test program for traps: every reason, mret, and what happens to the
+// instructions around a trap. The handler counts the traps in x24, saves the CSRs
+// in x20 to x23, and goes on after the instruction that caused the trap.
+// Code      Address  Instruction                  Result
+
+// 1. The trap handler, and its address in mtvec
+024000EF // 0000          jal x1, main                 x1 = 4, jump to 0024
+34202A73 // 0004          csrrs x20, mcause, x0        runs 37 times
+34302AF3 // 0008          csrrs x21, mtval, x0         runs 37 times
+34102B73 // 000C          csrrs x22, mepc, x0          runs 37 times
+30002BF3 // 0010          csrrs x23, mstatus, x0       runs 37 times
+001C0C13 // 0014          addi x24, x24, 1             runs 37 times
+004B0C93 // 0018          addi x25, x22, 4             runs 37 times
+341C9073 // 001C          csrrw x0, mepc, x25          runs 37 times
+30200073 // 0020          mret                         runs 37 times
+30509073 // 0024  main:   csrrw x0, mtvec, x1          writes only the CSR
+04000413 // 0028          addi x8, x0, 64              x8 = 64
+123454B7 // 002C          lui x9, 0x12345              x9 = 0x12345000
+67848493 // 0030          addi x9, x9, 0x678           x9 = 0x12345678
+00942023 // 0034          sw x9, 0(x8)                 memory[64] = 0x12345678
+00942223 // 0038          sw x9, 4(x8)                 memory[68] = 0x12345678
+
+// 2. On purpose: ecall and ebreak
+00000073 // 003C          ecall                        trap: ecall
+00100073 // 0040          ebreak                       trap: ebreak
+
+// 3. Illegal instructions
+00000000 // 0044          all zeros                    trap: illegal instruction
+FFFFFFFF // 0048          all ones                     trap: illegal instruction
+021080B3 // 004C          mul x1, x1, x1 (not yet)     trap: illegal instruction
+7C009173 // 0050          CSR 0x7C0 does not exist     trap: illegal instruction
+000000F3 // 0054          ecall with rd = x1           trap: illegal instruction
+00108073 // 0058          ebreak with rs1 = x1         trap: illegal instruction
+30201073 // 005C          csrrw x0, medeleg, x0: does not exist trap: illegal instruction
+
+// 4. Misaligned loads: rd keeps its value
+04D00513 // 0060          addi x10, x0, 77             x10 = 77
+00141503 // 0064          lh x10, 1(x8)                trap: misaligned load
+00341503 // 0068          lh x10, 3(x8)                trap: misaligned load
+00145503 // 006C          lhu x10, 1(x8)               trap: misaligned load
+00142503 // 0070          lw x10, 1(x8)                trap: misaligned load
+00242503 // 0074          lw x10, 2(x8)                trap: misaligned load
+00342503 // 0078          lw x10, 3(x8)                trap: misaligned load
+00241583 // 007C          lh x11, 2(x8)                x11 = 4660
+00340603 // 0080          lb x12, 3(x8)                x12 = 18
+00144683 // 0084          lbu x13, 1(x8)               x13 = 86
+
+// 5. Misaligned stores: the memory keeps its value
+000410A3 // 0088          sh x0, 1(x8)                 trap: misaligned store
+000411A3 // 008C          sh x0, 3(x8)                 trap: misaligned store
+000420A3 // 0090          sw x0, 1(x8)                 trap: misaligned store
+00042123 // 0094          sw x0, 2(x8)                 trap: misaligned store
+000421A3 // 0098          sw x0, 3(x8)                 trap: misaligned store
+00042583 // 009C          lw x11, 0(x8)                x11 = 0x12345678
+00442603 // 00A0          lw x12, 4(x8)                x12 = 0x12345678
+000401A3 // 00A4          sb x0, 3(x8)                 memory[67] = 0x0
+00041323 // 00A8          sh x0, 6(x8)                 memory[70] = 0x0
+00042583 // 00AC          lw x11, 0(x8)                x11 = 0x00345678
+00442603 // 00B0          lw x12, 4(x8)                x12 = 22136
+
+// 6. Misaligned jump targets: rd keeps its value
+05800713 // 00B4          addi x14, x0, 88             x14 = 88
+00A0076F // 00B8          jal x14, 10 bytes forward    trap: misaligned jump
+00000263 // 00BC          beq x0, x0, next             not taken
+00000563 // 00C0  next:   beq x0, x0, 10 bytes forward: taken trap: misaligned jump
+00001563 // 00C4          bne x0, x0, 10 bytes forward: not taken, no trap not taken
+00000797 // 00C8          auipc x15, 0                 x15 = 200
+00E78767 // 00CC          jalr x14, 14(x15)            trap: misaligned jump
+00000797 // 00D0          auipc x15, 0                 x15 = 208
+00F78767 // 00D4          jalr x14, 15(x15)            trap: misaligned jump
+00000797 // 00D8          auipc x15, 0                 x15 = 216
+00978767 // 00DC          jalr x14, 9(x15)             x14 = 224, jump to 00E0
+
+// 7. mstatus: MIE goes to MPIE and back
+30046073 // 00E0          csrrsi x0, mstatus, 8        writes only the CSR
+00000073 // 00E4          ecall                        trap: ecall
+30002873 // 00E8          csrrs x16, mstatus, x0       x16 = 6280
+30047073 // 00EC          csrrci x0, mstatus, 8        writes only the CSR
+00000073 // 00F0          ecall                        trap: ecall
+30002873 // 00F4          csrrs x16, mstatus, x0       x16 = 6272
+
+// 8. The instructions after a trap start again, and nothing happens twice
+00100893 // 00F8          addi x17, x0, 1              x17 = 1
+01142423 // 00FC          sw x17, 8(x8)                memory[72] = 0x1
+00000073 // 0100          ecall                        trap: ecall
+00188893 // 0104          addi x17, x17, 1             x17 = 2
+01142623 // 0108          sw x17, 12(x8)               memory[76] = 0x2
+00100073 // 010C          ebreak                       trap: ebreak
+01142823 // 0110          sw x17, 16(x8)               memory[80] = 0x2
+3402D073 // 0114          csrrwi x0, mscratch, 5       writes only the CSR
+00000073 // 0118          ecall                        trap: ecall
+34016973 // 011C          csrrsi x18, mscratch, 2      x18 = 5
+34002973 // 0120          csrrs x18, mscratch, x0      x18 = 7
+00000073 // 0124          ecall                        trap: ecall
+0080006F // 0128          jal x0, skip                 jump to 0130
+06488893 // 012C          addi x17, x17, 100           skipped
+00C42983 // 0130  skip:   lw x19, 12(x8)               x19 = 2
+0080006F // 0134          jal x0, skip2                jump to 013C
+30200073 // 0138          mret                         skipped
+00000463 // 013C  skip2:  beq x0, x0, skip3            jump to 0144
+00000073 // 0140          ecall                        skipped
+00188893 // 0144  skip3:  addi x17, x17, 1             x17 = 3
+
+// 9. The wrong address was just loaded or calculated
+00140293 // 0148          addi x5, x8, 1               x5 = 65
+0002A503 // 014C          lw x10, 0(x5)                trap: misaligned load
+00542A23 // 0150          sw x5, 20(x8)                memory[84] = 0x41
+01442303 // 0154          lw x6, 20(x8)                x6 = 65
+00032503 // 0158          lw x10, 0(x6)                trap: misaligned load
+00A32023 // 015C          sw x10, 0(x6)                trap: misaligned store
+00130767 // 0160          jalr x14, 1(x6)              trap: misaligned jump
+
+// 10. Older instructions finish before the trap
+00C42383 // 0164          lw x7, 12(x8)                x7 = 2
+00000073 // 0168          ecall                        trap: ecall
+00138393 // 016C          addi x7, x7, 1               x7 = 3
+00742C23 // 0170          sw x7, 24(x8)                memory[88] = 0x3
+00000073 // 0174          ecall                        trap: ecall
+01842383 // 0178          lw x7, 24(x8)                x7 = 3
+
+// 11. mtvec and mepc are used right after they were written
+00C0016F // 017C          jal x2, setup                x2 = 384, jump to 0188
+02100193 // 0180          addi x3, x0, 33              x3 = 33
+00C0006F // 0184          jal x0, done                 jump to 0190
+305110F3 // 0188  setup:  csrrw x1, mtvec, x2          x1 = 4
+00000073 // 018C          ecall                        trap: ecall
+30509073 // 0190  done:   csrrw x0, mtvec, x1          writes only the CSR
+00000217 // 0194          auipc x4, 0                  x4 = 404
+01420213 // 0198          addi x4, x4, 20              x4 = 424
+34121073 // 019C          csrrw x0, mepc, x4           writes only the CSR
+30200073 // 01A0          mret                         back to 01A8
+06418193 // 01A4          addi x3, x3, 100             skipped
+
+// 12. minstret: an instruction that causes a trap does not count
+B02020F3 // 01A8          csrrs x1, minstret, x0       x1 = 345
+00000073 // 01AC          ecall                        trap: ecall
+B0202173 // 01B0          csrrs x2, minstret, x0       x2 = 354
+401101B3 // 01B4          sub x3, x2, x1               x3 = 9
+00342E23 // 01B8          sw x3, 28(x8)                memory[92] = 0x9
+03842023 // 01BC          sw x24, 32(x8)               memory[96] = 0x25
+0000006F // 01C0  stop:   jal x0, stop                 end: jumps to itself

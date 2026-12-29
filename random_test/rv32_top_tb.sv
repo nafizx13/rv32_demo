@@ -13,12 +13,12 @@ module rv32_top_tb;
   logic        clk;
   logic        rst_n;
   logic [31:0] pc;
-  logic        illegal;
+  logic        trap;
   logic        retire_valid;
   logic [31:0] retire_pc;
   logic [31:0] retire_instr;
   logic [31:0] retire_next_pc;
-  logic        retire_illegal;
+  logic        retire_trap;
   logic        retire_reg_write;
   logic [4:0]  retire_rd;
   logic [31:0] retire_rd_data;
@@ -39,12 +39,12 @@ module rv32_top_tb;
     .clk              ( clk              ),
     .rst_n            ( rst_n            ),
     .pc               ( pc               ),
-    .illegal          ( illegal          ),
+    .trap             ( trap             ),
     .retire_valid     ( retire_valid     ),
     .retire_pc        ( retire_pc        ),
     .retire_instr     ( retire_instr     ),
     .retire_next_pc   ( retire_next_pc   ),
-    .retire_illegal   ( retire_illegal   ),
+    .retire_trap      ( retire_trap      ),
     .retire_reg_write ( retire_reg_write ),
     .retire_rd        ( retire_rd        ),
     .retire_rd_data   ( retire_rd_data   ),
@@ -95,13 +95,13 @@ module rv32_top_tb;
           retire_mem_write,
           retire_mem_write ? retire_mem_addr : 32'd0,
           retire_mem_write ? retire_mem_data : 32'd0,
-          retire_illegal);
+          retire_trap);
         // Finished: the instruction jumps to itself, or the limit is reached
         done = (retire_next_pc === retire_pc) || (finished >= max_instr);
       end
       // An empty write-back stage must not report anything. This extra line makes
       // the check fail
-      else if ({retire_valid, illegal, retire_reg_write, retire_mem_write} !== 4'b0000)
+      else if ({retire_valid, retire_trap, retire_reg_write, retire_mem_write} !== 4'b0000)
         $fdisplay(file, "output without an instruction in cycle %0d", cycle);
       // A CPU that stopped: actual.txt is too short, and the check fails
       if (cycle >= 10 * max_instr) done = 1'b1;

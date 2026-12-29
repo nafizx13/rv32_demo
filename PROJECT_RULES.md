@@ -6,7 +6,7 @@ commands, limits and roadmap.
 
 ## Commands
 
-- `make all`: lint, unit tests, three programs, 100 random programs and the official tests,
+- `make all`: lint, unit tests, four programs, 100 random programs and the official tests,
   with fast and with slow memories. Run it after every
   RTL change. It must end with `ALL PASSED`
 - `make lint`, `make test HEX=...`, `make unit`, `make random SEEDS=N`. `WAIT=1` makes the
@@ -72,12 +72,13 @@ commands, limits and roadmap.
 
 - The ALU calculates every jump target (PC + imm or rs1 + imm). `rv32_branch_unit` does
   the comparison. There is no separate target adder
-- Next PC = `ex_pc_sel ? {ex_alu_result[31:1], 1'b0} : PC + 4`
+- Next PC: PC + 4, the ALU result with bit 0 cleared (jump), `mtvec` (trap) or `mepc` (mret).
+  `ex_redirect` = 1 means that it is not PC + 4
 - Signals start with their pipeline stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`
 - Memory reads take one clock cycle. The memories hold their own output, so the instruction
   is not in IF/ID, and the loaded value is not in MEM/WB
-- A bubble sets reg_write, mem_read, mem_write, branch, jump and illegal to 0. The other
-  signals of a bubble are not used
+- A bubble sets every signal to 0 that can write, jump or cause a trap. The other signals of
+  a bubble are not used
 - A flush is more important than a stall
 - `ready` works like HREADY of AHB-Lite: 1 means that the last access is finished and its
   data is valid, and a new access can start. While `ready` = 0 the data is `x`, and a new
@@ -130,7 +131,7 @@ commands, limits and roadmap.
 
 ## Next: Stage 3, traps and M
 
-- Build order: 1. official RV32I tests (done), 2. CSRs (done), 3. exceptions and `mret`,
+- Build order: 1. official RV32I tests (done), 2. CSRs (done), 3. exceptions and `mret` (done),
   4. interrupts and `wfi`, 5. multiply, 6. divide, 7. official tests for M and machine mode
 - Only machine mode
 - CSRs are read and written in execute. The old value replaces the ALU result before EX/MEM,
@@ -139,6 +140,11 @@ commands, limits and roadmap.
 - `minstret` counts in execute: every valid instruction that leaves execute will finish
 - The hazard unit uses `uses_rs1` and `uses_rs2` from the opcode, not `legal`. The CSR check
   in that path made the clock slow
-- Traps are decided in execute and use the same path as a taken jump
+- Traps are decided in execute and use the same path as a taken jump. The instruction becomes
+  a bubble in EX/MEM, so it changes nothing. Older instructions finish normally
+- The trap unit gets the lowest two address bits from its own small adder. Waiting for the
+  whole ALU made the clock slow
+- `retire_trap` reports a trap to the testbenches. The output `trap` of `rv32_top` is for
+  watching the CPU from outside
 - A misaligned load or store causes a trap
 - Multiply and divide take several cycles, so that the clock stays above 60 MHz

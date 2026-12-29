@@ -12,37 +12,28 @@ module rv32_mem_wb_reg (
   input  logic        rst_n,          // Active-low asynchronous reset
   input  logic        en,             // 0: a memory is not ready, keep everything
   input  logic        mem_reg_write,  // Write rd
-  input  logic        mem_illegal,    // Not a valid instruction
   input  logic [1:0]  mem_wb_sel,     // Value written to rd, WB_* in rv32_pkg
   input  logic [4:0]  mem_rd,         // Destination register
   input  logic [31:0] mem_pc_plus4,   // Return address of jal and jalr
   input  logic [31:0] mem_alu_result, // Result of the ALU
   output logic        wb_reg_write,   // Write rd
-  output logic        wb_illegal,     // Not a valid instruction
   output logic [1:0]  wb_wb_sel,      // Value written to rd, WB_* in rv32_pkg
   output logic [4:0]  wb_rd,          // Destination register
   output logic [31:0] wb_pc_plus4,    // Return address of jal and jalr
   output logic [31:0] wb_alu_result   // Result of the ALU
 );
 
-  // Logic 1: Signals that can change something
-  logic [1:0] control;   // All control signals together
-  logic [1:0] control_q; // The same signals, one clock edge later
-
-  assign control[1:0] = {mem_reg_write, mem_illegal};
-
+  // Logic 1: The signal that can change something
   dff # (
-    .FLOP_WIDTH  ( 2    ),
-    .RESET_VALUE ( 2'd0 )
+    .FLOP_WIDTH  ( 1    ),
+    .RESET_VALUE ( 1'd0 )
   ) u_control (
-    .clk   ( clk            ),
-    .rst_n ( rst_n          ),
-    .en    ( en             ),
-    .d     ( control[1:0]   ),
-    .q     ( control_q[1:0] )
+    .clk   ( clk           ),
+    .rst_n ( rst_n         ),
+    .en    ( en            ),
+    .d     ( mem_reg_write ),
+    .q     ( wb_reg_write  )
   );
-
-  assign {wb_reg_write, wb_illegal} = control_q[1:0];
 
   // Logic 2: Everything else
   logic [70:0] data;   // All other signals together

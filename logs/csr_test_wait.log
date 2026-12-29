@@ -1,6 +1,6 @@
 WARNING: rtl/standard_macros.sv:112: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 VCD info: dumpfile dump.vcd opened for output.
-WARNING: tb/testbench.sv:585: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+WARNING: tb/testbench.sv:624: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 
 cycle  pc        instr     label   assembly                      check expected result
 -- 1. Values after reset
@@ -97,32 +97,63 @@ cycle  pc        instr     label   assembly                      check expected 
   160  00000158  b0005073          csrrwi x0, mcycle, 0          ok    CSR b00 = 00000000 
   161  0000015c  b00022f3          csrrs x5, mcycle, x0          ok    x5 = 0 
   162  00000160  0142b313          sltiu x6, x5, 20              ok    x6 = 1 
--- 8. Illegal: these change nothing
-  163  00000164  04d00093          addi x1, x0, 77               ok    x1 = 77 
-  164  00000168  34009073          csrrw x0, mscratch, x1        ok    CSR 340 = 0000004d 
-  167  0000016c  f1409073          csrrw x0, mhartid, x1: read-  ok    
-  168  00000170  f1416173          csrrsi x2, mhartid, 2: read-  ok    
-  169  00000174  7c009173          csrrw x2, 0x7C0, x1: does no  ok    
-  170  00000178  30202173          csrrs x2, medeleg, x0: does   ok    
-  174  0000017c  b0102173          csrrs x2, 0xB01, x0: does no  ok    
-  177  00000180  c0002173          csrrs x2, cycle, x0: does no  ok    
-  178  00000184  3400c173          funct3 = 4: not an instructi  ok    
-  180  00000188  340021f3          csrrs x3, mscratch, x0        ok    x3 = 77 
-  183  0000018c  b0202273          csrrs x4, minstret, x0        ok    x4 = 12 
-  187  00000190  0000006f  stop:   jal x0, stop                  ok    jump to 00000190
+-- 8. Illegal: these cause a trap, and the handler skips them
+  163  00000164  01400e6f          jal x28, traps                ok    x28 = 360 jump to 00000178
+  168  00000178  305e1073  traps:  csrrw x0, mtvec, x28          ok    CSR 305 = 00000168 
+  169  0000017c  04d00093          addi x1, x0, 77               ok    x1 = 77 
+  170  00000180  34009073          csrrw x0, mscratch, x1        ok    CSR 340 = 0000004d 
+  174  00000184  f1409073          csrrw x0, mhartid, x1: read-  ok    trap 2, handler at 00000168
+  180  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 388 
+  183  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 392 
+  187  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 00000188 
+  188  00000174  30200073          mret                          ok    back to 00000188
+  194  00000188  f1416173          csrrsi x2, mhartid, 2: read-  ok    trap 2, handler at 00000168
+  202  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 392 
+  203  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 396 
+  204  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 0000018c 
+  206  00000174  30200073          mret                          ok    back to 0000018c
+  209  0000018c  7c009173          csrrw x2, 0x7C0, x1: does no  ok    trap 2, handler at 00000168
+  212  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 396 
+  213  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 400 
+  214  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 00000190 
+  217  00000174  30200073          mret                          ok    back to 00000190
+  222  00000190  30202173          csrrs x2, medeleg, x0: does   ok    trap 2, handler at 00000168
+  231  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 400 
+  232  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 404 
+  233  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 00000194 
+  234  00000174  30200073          mret                          ok    back to 00000194
+  240  00000194  b0102173          csrrs x2, 0xB01, x0: does no  ok    trap 2, handler at 00000168
+  245  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 404 
+  246  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 408 
+  249  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 00000198 
+  250  00000174  30200073          mret                          ok    back to 00000198
+  257  00000198  c0002173          csrrs x2, cycle, x0: does no  ok    trap 2, handler at 00000168
+  264  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 408 
+  265  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 412 
+  269  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 0000019c 
+  270  00000174  30200073          mret                          ok    back to 0000019c
+  276  0000019c  3400c173          funct3 = 4: not an instructi  ok    trap 2, handler at 00000168
+  280  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 412 
+  281  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 416 
+  282  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 000001a0 
+  285  00000174  30200073          mret                          ok    back to 000001a0
+  290  000001a0  340021f3          csrrs x3, mscratch, x0        ok    x3 = 77 
+  291  000001a4  b0202273          csrrs x4, minstret, x0        ok    x4 = 42 
+  292  000001a8  0000006f  stop:   jal x0, stop                  ok    jump to 000001a8
 
 x1 = 77
 x2 = 148
 x3 = 77
-x4 = 12
+x4 = 42
 x6 = 1
 x8 = -1
 x9 = -1
 x11 = 1
 x12 = 6280
 x13 = 6272
-Coverage: 9 of 37 instructions used, plus 0 fence, 74 CSR and 7 illegal
+x28 = 416
+Coverage: 9 of 37 instructions used, plus 0 fence, 89 CSR and 7 traps
   Not used, so not tested: bne   blt   bge   bltu  bgeu  sll   slt   xor   srl   sra   or    and   slti  xori  ori   andi  slli  srli  srai  lui   auipc jalr  lb    lh    lbu   lhu   sb    sh   
   beq   taken 0, not taken 1  <-- only one direction tested
-TEST PASSED: 99 instructions in 187 cycles, 8372 checks, 0 errors
-tb/testbench.sv:699: $finish called at 1880000 (1ps)
+TEST PASSED: 129 instructions in 292 cycles, 12190 checks, 0 errors
+tb/testbench.sv:741: $finish called at 2930000 (1ps)

@@ -97,7 +97,13 @@ csrrs x4, mcycleh, x0
 csrrwi x0, mcycle, 0
 csrrs x5, mcycle, x0
 sltiu x6, x5, 20
-# 8. Illegal: these change nothing
+# 8. Illegal: these cause a trap, and the handler skips them
+jal  x28, traps
+csrrs x28, mepc, x0
+addi x28, x28, 4
+csrrw x0, mepc, x28
+mret
+traps: csrrw x0, mtvec, x28
 addi x1, x0, 77
 csrrw x0, mscratch, x1
 .word 0xF1409073 # csrrw x0, mhartid, x1: read-only

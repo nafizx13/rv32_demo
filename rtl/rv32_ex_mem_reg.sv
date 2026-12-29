@@ -4,16 +4,18 @@
 // Instantiates: dff
 // Description :
 //   Pipeline register between execute and memory.
+//   bubble = 1 puts an empty instruction into memory. An instruction that causes a
+//   trap is replaced in this way, so it changes nothing.
 //   The jump is decided in execute, so branch and jump are not needed any more.
 //------------------------------------------------------------------------------
 module rv32_ex_mem_reg (
   input  logic        clk,            // Clock
   input  logic        rst_n,          // Active-low asynchronous reset
   input  logic        en,             // 0: a memory is not ready, keep everything
+  input  logic        bubble,         // 1: put an empty instruction into memory
   input  logic        ex_reg_write,   // Write rd
   input  logic        ex_mem_read,    // Load
   input  logic        ex_mem_write,   // Store
-  input  logic        ex_illegal,     // Not a valid instruction
   input  logic [1:0]  ex_wb_sel,      // Value written to rd, WB_* in rv32_pkg
   input  logic [2:0]  ex_funct3,      // Load and store size
   input  logic [4:0]  ex_rd,          // Destination register
@@ -23,7 +25,6 @@ module rv32_ex_mem_reg (
   output logic        mem_reg_write,  // Write rd
   output logic        mem_mem_read,   // Load
   output logic        mem_mem_write,  // Store
-  output logic        mem_illegal,    // Not a valid instruction
   output logic [1:0]  mem_wb_sel,     // Value written to rd, WB_* in rv32_pkg
   output logic [2:0]  mem_funct3,     // Load and store size
   output logic [4:0]  mem_rd,         // Destination register
@@ -33,23 +34,23 @@ module rv32_ex_mem_reg (
 );
 
   // Logic 1: Signals that can change something
-  logic [3:0] control;   // All control signals together
-  logic [3:0] control_q; // The same signals, one clock edge later
+  logic [2:0] control;   // All control signals together
+  logic [2:0] control_q; // The same signals, one clock edge later
 
-  assign control[3:0] = {ex_reg_write, ex_mem_read, ex_mem_write, ex_illegal};
+  assign control[2:0] = {ex_reg_write, ex_mem_read, ex_mem_write} & {3{~bubble}};
 
   dff # (
-    .FLOP_WIDTH  ( 4    ),
-    .RESET_VALUE ( 4'd0 )
+    .FLOP_WIDTH  ( 3    ),
+    .RESET_VALUE ( 3'd0 )
   ) u_control (
     .clk   ( clk            ),
     .rst_n ( rst_n          ),
     .en    ( en             ),
-    .d     ( control[3:0]   ),
-    .q     ( control_q[3:0] )
+    .d     ( control[2:0]   ),
+    .q     ( control_q[2:0] )
   );
 
-  assign {mem_reg_write, mem_mem_read, mem_mem_write, mem_illegal} = control_q[3:0];
+  assign {mem_reg_write, mem_mem_read, mem_mem_write} = control_q[2:0];
 
   // Logic 2: Everything else
   logic [105:0] data;   // All other signals together

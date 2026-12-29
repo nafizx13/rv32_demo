@@ -6,7 +6,8 @@ to grow it into a small SoC with an AHB-Lite and APB bus.
 **Status: Stage 2 is finished, Stage 3 has started.** The CPU is a five-stage pipeline.
 It runs all 37 main RV32I instructions, plus `fence` and the six CSR instructions. ALU
 results are forwarded, so an instruction waits only for a value that is just being
-loaded, or for a slow memory. For the finished single-cycle CPU, use
+loaded, or for a slow memory. Illegal instructions, misaligned addresses, `ecall` and
+`ebreak` cause a trap, and `mret` returns from it. For the finished single-cycle CPU, use
 `git checkout stage1`.
 
 ## Start
@@ -65,7 +66,7 @@ Up to five instructions are in progress at once, one in each stage:
 
     Fetch      PC -> rv32_imem
     Decode     rv32_instruction_decoder, rv32_regfile (read), rv32_imm_gen, rv32_hazard_unit
-    Execute    rv32_forward_unit, rv32_alu, rv32_csr, rv32_branch_unit -> jump
+    Execute    rv32_forward_unit, rv32_alu, rv32_csr, rv32_branch_unit, rv32_trap_unit
     Memory     rv32_dmem
     Write-back write-back mux -> rv32_regfile (write)
 
@@ -80,6 +81,9 @@ Up to five instructions are in progress at once, one in each stage:
 - **Ready:** `imem_ready` and `dmem_ready` say that a memory has finished. As long as one of
   them is 0, the whole pipeline stands still. The memories here are always ready, but
   memories behind a bus will not be.
+- **Trap:** an instruction that can't be executed changes nothing. The CPU saves its address
+  in `mepc` and the reason in `mcause` and `mtval`, and goes on at the trap handler, whose
+  address is in `mtvec`. `mret` goes back to `mepc`. The pipeline treats both like a jump.
 - **CSRs:** the special registers are read and written in execute. The old value goes to rd
   and is forwarded like an ALU result.
 - In the code, a signal name starts with its stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`.
@@ -93,6 +97,7 @@ Up to five instructions are in progress at once, one in each stage:
 | `rv32_imm_gen` | Builds the 32-bit constant from the instruction |
 | `rv32_instruction_decoder` | Sets every control signal |
 | `rv32_branch_unit` | Decides whether to jump |
+| `rv32_trap_unit` | Finds traps, and decides where the PC goes next |
 | `rv32_csr` | Special registers for machine mode (CSRs), and two counters |
 | `rv32_hazard_unit` | Decides when to wait and which instructions to throw away |
 | `rv32_forward_unit` | Finds the newest value of rs1 and rs2 for execute |
@@ -115,37 +120,38 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 
 ## Test results
 
-- `full_test.hex`: 362 instructions in 482 cycles, 20,445 checks, 0 errors. Uses all 37
-  instructions
-- `full_test.hex` with slow memories: 875 cycles, 34,593 checks, 0 errors
-- `csr_test.hex`: 99 instructions in 107 cycles, 5,492 checks, 0 errors
-- Random test: 1,000 programs, 446,385 instructions, no differences, with fast and with slow
-  memories. The programs often use a
-  result directly after it was calculated or loaded, because that is where a pipeline can
-  go wrong. `logs/random.log` counts these cases
+- `full_test.hex`: 392 instructions in 542 cycles, 22,380 checks, 0 errors. Uses all 37
+  instructions. With slow memories: 995 cycles
+- `csr_test.hex`: 129 instructions in 167 cycles, 7,690 checks, 0 errors
+- `trap_test.hex`: 397 instructions in 571 cycles, 23,441 checks, 0 errors. 38 traps
+- Random test: 1,000 programs, 647,403 instructions, no differences, with fast and with slow
+  memories. The programs often use a result directly after it was calculated or loaded,
+  because that is where a pipeline can go wrong. `logs/random.log` counts these cases and
+  the traps
 - Official RISC-V tests: all 41 RV32I tests pass, with fast and with slow memories. Two
-  more can't run here: `fence_i` writes to its own program, and `ma_data` uses misaligned
-  addresses
+  more can't run here: `fence_i` writes to its own program, and `ma_data` needs misaligned
+  loads and stores
 - 33 pipeline bugs were planted on purpose. The random test found all of them, the official
   tests 31 and `full_test.hex` 25
+- 34 bugs were planted in the traps. `trap_test.hex` and the random test each found 33 of
+  them, and together all
 - 27 bugs were planted in the CSRs and in the waiting for registers. `csr_test.hex` and the
   random test together found all of them
 - 16 more bugs were planted in the waiting for a memory. The random test with slow memories
   found all of them, `full_test.hex` with slow memories 15, but with fast memories only 1
-- In 102 random programs, the number of cycles was exactly as calculated (fast memories)
-- Speed: 62.3 to 65.3 MHz on a Lattice ECP5 FPGA with both memories (six runs of
+- In 102 random programs, the number of cycles was exactly as calculated (Stage 2, fast
+  memories)
+- Speed: 59.9 to 63.1 MHz on a Lattice ECP5 FPGA with both memories (six runs of
   nextpnr). The single-cycle CPU reached 27.6 MHz
-- Size: 4,284 LUTs, 1,756 flops and 6 block RAMs for both memories. No latches
+- Size: 4,794 LUTs, 1,757 flops and 6 block RAMs for both memories. No latches
 
 Not tested yet: real hardware.
 
 ## Known limits
 
-- Misaligned loads and stores are not detected. The lowest address bits are ignored
-- `ecall`, `ebreak`, `mret`, `wfi` and M instructions are still illegal
-- There are no traps yet: `mstatus`, `mie`, `mtvec`, `mepc`, `mcause` and `mtval` can be
-  read and written, but have no effect
-- An illegal instruction changes nothing, sets `illegal` = 1, and the CPU goes on
+- `wfi` and M instructions are still illegal, and there are no interrupts yet
+- Misaligned loads and stores are not done by the hardware. They cause a trap
+- `mtval` is 0 after an illegal instruction, which the RISC-V specification allows
 - Addresses above 4 KB wrap around
 - While one memory is not ready, everything waits, even an instruction that does not need it
 - If a loaded value is overwritten by the next instruction without being used, an instruction
@@ -156,6 +162,9 @@ Not tested yet: real hardware.
 1. Copy `programs/basic_test.s` and change it. It must end with `stop: jal x0, stop`.
 2. `make hex SRC=programs/my_test.s`
 3. `make test HEX=programs/my_test.hex`
+
+If an instruction can cause a trap, the program must first write the address of a trap
+handler to `mtvec`, see `programs/trap_test.s`.
 
 The testbench calculates the correct results by itself, so it needs no changes. The
 coverage report shows which instructions the program did not use.

@@ -7,8 +7,9 @@
 //   - Stall: the instruction in decode needs the value of a load that is now in
 //     execute or memory. It waits until the load is in write-back, and bubbles go
 //     into execute.
-//   - Flush: the instruction in execute jumps. The two instructions after it were
-//     fetched by mistake and are thrown away.
+//   - Flush: the PC does not go to PC + 4, because of a jump, a trap or mret in
+//     execute. The two instructions after it were fetched by mistake and are thrown
+//     away.
 //   All other results come in time through the forwarding unit. A loaded value is
 //   not forwarded to the ALU, because memory and ALU in one cycle would make the
 //   clock slow. The register file passes it on in write-back (bypass).
@@ -24,7 +25,7 @@ module rv32_hazard_unit (
   input  logic [4:0]  ex_rd,        // Its destination register
   input  logic        mem_mem_read, // The instruction in memory is a load
   input  logic [4:0]  mem_rd,       // Its destination register
-  input  logic        ex_pc_sel,    // The instruction in execute jumps
+  input  logic        ex_redirect,  // Execute sends the PC to another address: jump, trap or mret
   output logic        fetch_en,     // 0: PC, instruction memory and IF/ID keep their value
   output logic        id_flush,     // 1: throw away the fetched instruction
   output logic        ex_bubble     // 1: put an empty instruction into execute
@@ -61,8 +62,8 @@ module rv32_hazard_unit (
   // two that are thrown away, and the PC must take the jump target now.
   // pipe_en = 0 is the most important: then nothing moves at all. id_flush and
   // ex_bubble do not need it, because their registers have it as an enable.
-  assign fetch_en  = pipe_en & (~stall | ex_pc_sel);
-  assign id_flush  = ex_pc_sel;
-  assign ex_bubble = ~id_valid | stall | ex_pc_sel;
+  assign fetch_en  = pipe_en & (~stall | ex_redirect);
+  assign id_flush  = ex_redirect;
+  assign ex_bubble = ~id_valid | stall | ex_redirect;
 
 endmodule

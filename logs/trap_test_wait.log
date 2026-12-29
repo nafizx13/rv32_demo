@@ -1,0 +1,516 @@
+WARNING: rtl/standard_macros.sv:112: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+VCD info: dumpfile dump.vcd opened for output.
+WARNING: tb/testbench.sv:624: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+
+cycle  pc        instr     label   assembly                      check expected result
+-- 1. The trap handler, and its address in mtvec
+    5  00000000  024000ef          jal x1, main                  ok    x1 = 4 jump to 00000024
+   11  00000024  30509073  main:   csrrw x0, mtvec, x1           ok    CSR 305 = 00000004 
+   13  00000028  04000413          addi x8, x0, 64               ok    x8 = 64 
+   14  0000002c  123454b7          lui x9, 0x12345               ok    x9 = 305418240 
+   15  00000030  67848493          addi x9, x9, 0x678            ok    x9 = 305419896 
+   18  00000034  00942023          sw x9, 0(x8)                  ok    memory[64] = 305419896 
+   19  00000038  00942223          sw x9, 4(x8)                  ok    memory[68] = 305419896 
+-- 2. On purpose: ecall and ebreak
+   20  0000003c  00000073          ecall                         ok    trap 11, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+   25  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 11 
+   28  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+   29  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 60 
+   32  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+   33  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 1 
+   36  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 64 
+   39  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000040 
+   42  00000020  30200073          mret                          ok    back to 00000040
+-- 2. On purpose: ecall and ebreak
+   46  00000040  00100073          ebreak                        ok    trap 3, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+   49  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 3 
+   50  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+   54  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 64 
+   55  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+   56  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 2 
+   57  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 68 
+   59  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000044 
+   60  00000020  30200073          mret                          ok    back to 00000044
+-- 3. Illegal instructions
+   65  00000044  00000000          all zeros                     ok    trap 2, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+   71  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 2 
+   72  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+   74  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 68 
+   76  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+   77  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 3 
+   81  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 72 
+   82  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000048 
+   83  00000020  30200073          mret                          ok    back to 00000048
+-- 3. Illegal instructions
+   88  00000048  ffffffff          all ones                      ok    trap 2, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+   91  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 2 
+   93  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+   94  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 72 
+   95  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+   98  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 4 
+   99  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 76 
+  100  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000004c 
+  101  00000020  30200073          mret                          ok    back to 0000004c
+-- 3. Illegal instructions
+  109  0000004c  021080b3          mul x1, x1, x1 (not yet)      ok    trap 2, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  113  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 2 
+  114  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  117  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 76 
+  119  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  120  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 5 
+  121  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 80 
+  122  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000050 
+  126  00000020  30200073          mret                          ok    back to 00000050
+-- 3. Illegal instructions
+  131  00000050  7c009173          CSR 0x7C0 does not exist      ok    trap 2, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  136  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 2 
+  139  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  140  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 80 
+  141  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  143  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 6 
+  144  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 84 
+  146  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000054 
+  147  00000020  30200073          mret                          ok    back to 00000054
+-- 3. Illegal instructions
+  154  00000054  000000f3          ecall with rd = x1            ok    trap 2, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  160  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 2 
+  161  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  162  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 84 
+  163  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  164  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 7 
+  167  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 88 
+  168  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000058 
+  169  00000020  30200073          mret                          ok    back to 00000058
+-- 3. Illegal instructions
+  177  00000058  00108073          ebreak with rs1 = x1          ok    trap 2, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  183  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 2 
+  187  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  188  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 88 
+  189  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  193  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 8 
+  194  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 92 
+  195  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000005c 
+  199  00000020  30200073          mret                          ok    back to 0000005c
+-- 3. Illegal instructions
+  204  0000005c  30201073          csrrw x0, medeleg, x0: does   ok    trap 2, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  208  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 2 
+  209  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  210  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 92 
+  211  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  212  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 9 
+  213  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 96 
+  214  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000060 
+  217  00000020  30200073          mret                          ok    back to 00000060
+-- 4. Misaligned loads: rd keeps its value
+  222  00000060  04d00513          addi x10, x0, 77              ok    x10 = 77 
+  224  00000064  00141503          lh x10, 1(x8)                 ok    trap 4, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  232  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 4 
+  233  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 65 
+  234  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 100 
+  238  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  239  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 10 
+  240  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 104 
+  242  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000068 
+  244  00000020  30200073          mret                          ok    back to 00000068
+-- 4. Misaligned loads: rd keeps its value
+  249  00000068  00341503          lh x10, 3(x8)                 ok    trap 4, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  255  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 4 
+  257  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 67 
+  259  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 104 
+  260  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  264  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 11 
+  265  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 108 
+  269  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000006c 
+  270  00000020  30200073          mret                          ok    back to 0000006c
+-- 4. Misaligned loads: rd keeps its value
+  276  0000006c  00145503          lhu x10, 1(x8)                ok    trap 4, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  280  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 4 
+  281  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 65 
+  282  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 108 
+  285  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  286  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 12 
+  289  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 112 
+  290  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000070 
+  291  00000020  30200073          mret                          ok    back to 00000070
+-- 4. Misaligned loads: rd keeps its value
+  296  00000070  00142503          lw x10, 1(x8)                 ok    trap 4, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  300  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 4 
+  301  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 65 
+  302  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 112 
+  306  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  307  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 13 
+  308  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 116 
+  310  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000074 
+  312  00000020  30200073          mret                          ok    back to 00000074
+-- 4. Misaligned loads: rd keeps its value
+  316  00000074  00242503          lw x10, 2(x8)                 ok    trap 4, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  319  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 4 
+  323  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 66 
+  324  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 116 
+  325  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  326  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 14 
+  327  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 120 
+  328  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000078 
+  329  00000020  30200073          mret                          ok    back to 00000078
+-- 4. Misaligned loads: rd keeps its value
+  334  00000078  00342503          lw x10, 3(x8)                 ok    trap 4, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  338  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 4 
+  339  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 67 
+  340  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 120 
+  341  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  345  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 15 
+  346  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 124 
+  347  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000007c 
+  350  00000020  30200073          mret                          ok    back to 0000007c
+-- 4. Misaligned loads: rd keeps its value
+  355  0000007c  00241583          lh x11, 2(x8)                 ok    x11 = 4660 
+  357  00000080  00340603          lb x12, 3(x8)                 ok    x12 = 18 
+  361  00000084  00144683          lbu x13, 1(x8)                ok    x13 = 86 
+-- 5. Misaligned stores: the memory keeps its value
+  362  00000088  000410a3          sh x0, 1(x8)                  ok    trap 6, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  370  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 6 
+  371  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 65 
+  372  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 136 
+  373  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  377  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 16 
+  378  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 140 
+  382  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000008c 
+  383  00000020  30200073          mret                          ok    back to 0000008c
+-- 5. Misaligned stores: the memory keeps its value
+  392  0000008c  000411a3          sh x0, 3(x8)                  ok    trap 6, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  397  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 6 
+  398  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 67 
+  399  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 140 
+  401  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  402  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 17 
+  403  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 144 
+  404  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000090 
+  408  00000020  30200073          mret                          ok    back to 00000090
+-- 5. Misaligned stores: the memory keeps its value
+  415  00000090  000420a3          sw x0, 1(x8)                  ok    trap 6, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  421  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 6 
+  425  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 65 
+  428  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 144 
+  431  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  435  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 18 
+  436  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 148 
+  437  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000094 
+  438  00000020  30200073          mret                          ok    back to 00000094
+-- 5. Misaligned stores: the memory keeps its value
+  443  00000094  00042123          sw x0, 2(x8)                  ok    trap 6, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  447  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 6 
+  449  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 66 
+  450  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 148 
+  453  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  455  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 19 
+  456  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 152 
+  457  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000098 
+  458  00000020  30200073          mret                          ok    back to 00000098
+-- 5. Misaligned stores: the memory keeps its value
+  464  00000098  000421a3          sw x0, 3(x8)                  ok    trap 6, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  467  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 6 
+  468  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 67 
+  469  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 152 
+  470  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  472  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 20 
+  473  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 156 
+  474  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000009c 
+  475  00000020  30200073          mret                          ok    back to 0000009c
+-- 5. Misaligned stores: the memory keeps its value
+  480  0000009c  00042583          lw x11, 0(x8)                 ok    x11 = 305419896 
+  484  000000a0  00442603          lw x12, 4(x8)                 ok    x12 = 305419896 
+  487  000000a4  000401a3          sb x0, 3(x8)                  ok    memory[67] = 0 
+  491  000000a8  00041323          sh x0, 6(x8)                  ok    memory[70] = 0 
+  492  000000ac  00042583          lw x11, 0(x8)                 ok    x11 = 3430008 
+  496  000000b0  00442603          lw x12, 4(x8)                 ok    x12 = 22136 
+-- 6. Misaligned jump targets: rd keeps its value
+  499  000000b4  05800713          addi x14, x0, 88              ok    x14 = 88 
+  503  000000b8  00a0076f          jal x14, 10 bytes forward     ok    trap 0, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  508  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 0 
+  511  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 194 
+  512  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 184 
+  514  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  515  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 21 
+  519  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 188 
+  520  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 000000bc 
+  524  00000020  30200073          mret                          ok    back to 000000bc
+-- 6. Misaligned jump targets: rd keeps its value
+  531  000000bc  00000263          beq x0, x0, next              ok    jump to 000000c0
+  537  000000c0  00000563  next:   beq x0, x0, 10 bytes forward  ok    trap 0, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  542  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 0 
+  543  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 202 
+  545  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 192 
+  546  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  549  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 22 
+  550  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 196 
+  553  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 000000c4 
+  557  00000020  30200073          mret                          ok    back to 000000c4
+-- 6. Misaligned jump targets: rd keeps its value
+  568  000000c4  00001563          bne x0, x0, 10 bytes forward  ok    
+  569  000000c8  00000797          auipc x15, 0                  ok    x15 = 200 
+  570  000000cc  00e78767          jalr x14, 14(x15)             ok    trap 0, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  579  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 0 
+  580  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 214 
+  581  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 204 
+  584  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  585  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 23 
+  588  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 208 
+  589  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 000000d0 
+  590  00000020  30200073          mret                          ok    back to 000000d0
+-- 6. Misaligned jump targets: rd keeps its value
+  593  000000d0  00000797          auipc x15, 0                  ok    x15 = 208 
+  596  000000d4  00f78767          jalr x14, 15(x15)             ok    trap 0, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  602  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 0 
+  604  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 222 
+  606  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 212 
+  607  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  608  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 24 
+  609  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 216 
+  613  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 000000d8 
+  614  00000020  30200073          mret                          ok    back to 000000d8
+-- 6. Misaligned jump targets: rd keeps its value
+  617  000000d8  00000797          auipc x15, 0                  ok    x15 = 216 
+  618  000000dc  00978767          jalr x14, 9(x15)              ok    x14 = 224 jump to 000000e0
+-- 7. mstatus: MIE goes to MPIE and back
+  621  000000e0  30046073          csrrsi x0, mstatus, 8         ok    CSR 300 = 00001888 
+  624  000000e4  00000073          ecall                         ok    trap 11, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  627  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 11 
+  628  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  630  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 228 
+  631  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6272 
+  632  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 25 
+  634  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 232 
+  635  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 000000e8 
+  638  00000020  30200073          mret                          ok    back to 000000e8
+-- 7. mstatus: MIE goes to MPIE and back
+  642  000000e8  30002873          csrrs x16, mstatus, x0        ok    x16 = 6280 
+  645  000000ec  30047073          csrrci x0, mstatus, 8         ok    CSR 300 = 00001880 
+  649  000000f0  00000073          ecall                         ok    trap 11, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  655  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 11 
+  656  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  657  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 240 
+  658  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  660  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 26 
+  661  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 244 
+  662  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 000000f4 
+  663  00000020  30200073          mret                          ok    back to 000000f4
+-- 7. mstatus: MIE goes to MPIE and back
+  666  000000f4  30002873          csrrs x16, mstatus, x0        ok    x16 = 6272 
+-- 8. The instructions after a trap start again, and nothing happens twice
+  667  000000f8  00100893          addi x17, x0, 1               ok    x17 = 1 
+  668  000000fc  01142423          sw x17, 8(x8)                 ok    memory[72] = 1 
+  669  00000100  00000073          ecall                         ok    trap 11, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  676  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 11 
+  677  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  678  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 256 
+  679  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  683  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 27 
+  684  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 260 
+  688  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000104 
+  689  00000020  30200073          mret                          ok    back to 00000104
+-- 8. The instructions after a trap start again, and nothing happens twice
+  695  00000104  00188893          addi x17, x17, 1              ok    x17 = 2 
+  698  00000108  01142623          sw x17, 12(x8)                ok    memory[76] = 2 
+  699  0000010c  00100073          ebreak                        ok    trap 3, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  702  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 3 
+  703  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  704  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 268 
+  706  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  709  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 28 
+  713  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 272 
+  714  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000110 
+  718  00000020  30200073          mret                          ok    back to 00000110
+-- 8. The instructions after a trap start again, and nothing happens twice
+  724  00000110  01142823          sw x17, 16(x8)                ok    memory[80] = 2 
+  725  00000114  3402d073          csrrwi x0, mscratch, 5        ok    CSR 340 = 00000005 
+  726  00000118  00000073          ecall                         ok    trap 11, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  730  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 11 
+  731  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  732  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 280 
+  736  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  738  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 29 
+  739  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 284 
+  742  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000011c 
+  743  00000020  30200073          mret                          ok    back to 0000011c
+-- 8. The instructions after a trap start again, and nothing happens twice
+  747  0000011c  34016973          csrrsi x18, mscratch, 2       ok    x18 = 5 CSR 340 = 00000007 
+  748  00000120  34002973          csrrs x18, mscratch, x0       ok    x18 = 7 
+  750  00000124  00000073          ecall                         ok    trap 11, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  754  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 11 
+  755  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  759  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 292 
+  760  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  764  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 30 
+  765  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 296 
+  769  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000128 
+  772  00000020  30200073          mret                          ok    back to 00000128
+-- 8. The instructions after a trap start again, and nothing happens twice
+  775  00000128  0080006f          jal x0, skip                  ok    jump to 00000130
+  782  00000130  00c42983  skip:   lw x19, 12(x8)                ok    x19 = 2 
+  783  00000134  0080006f          jal x0, skip2                 ok    jump to 0000013c
+  786  0000013c  00000463  skip2:  beq x0, x0, skip3             ok    jump to 00000144
+  791  00000144  00188893  skip3:  addi x17, x17, 1              ok    x17 = 3 
+-- 9. The wrong address was just loaded or calculated
+  793  00000148  00140293          addi x5, x8, 1                ok    x5 = 65 
+  797  0000014c  0002a503          lw x10, 0(x5)                 ok    trap 4, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  801  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 4 
+  805  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 65 
+  806  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 332 
+  807  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  808  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 31 
+  809  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 336 
+  813  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000150 
+  814  00000020  30200073          mret                          ok    back to 00000150
+-- 9. The wrong address was just loaded or calculated
+  817  00000150  00542a23          sw x5, 20(x8)                 ok    memory[84] = 65 
+  819  00000154  01442303          lw x6, 20(x8)                 ok    x6 = 65 
+  822  00000158  00032503          lw x10, 0(x6)                 ok    trap 4, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  828  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 4 
+  830  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 65 
+  831  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 344 
+  832  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  836  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 32 
+  837  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 348 
+  841  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000015c 
+  842  00000020  30200073          mret                          ok    back to 0000015c
+-- 9. The wrong address was just loaded or calculated
+  851  0000015c  00a32023          sw x10, 0(x6)                 ok    trap 6, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  857  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 6 
+  861  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 65 
+  863  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 348 
+  864  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  865  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 33 
+  866  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 352 
+  870  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000160 
+  871  00000020  30200073          mret                          ok    back to 00000160
+-- 9. The wrong address was just loaded or calculated
+  881  00000160  00130767          jalr x14, 1(x6)               ok    trap 0, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  887  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 0 
+  888  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 66 
+  889  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 352 
+  890  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  894  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 34 
+  897  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 356 
+  898  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000164 
+  902  00000020  30200073          mret                          ok    back to 00000164
+-- 10. Older instructions finish before the trap
+  908  00000164  00c42383          lw x7, 12(x8)                 ok    x7 = 2 
+  909  00000168  00000073          ecall                         ok    trap 11, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  914  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 11 
+  915  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  917  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 360 
+  918  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  919  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 35 
+  922  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 364 
+  923  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 0000016c 
+  924  00000020  30200073          mret                          ok    back to 0000016c
+-- 10. Older instructions finish before the trap
+  932  0000016c  00138393          addi x7, x7, 1                ok    x7 = 3 
+  933  00000170  00742c23          sw x7, 24(x8)                 ok    memory[88] = 3 
+  934  00000174  00000073          ecall                         ok    trap 11, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+  943  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 11 
+  944  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+  948  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 372 
+  949  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+  953  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 36 
+  956  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 376 
+  957  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 00000178 
+  958  00000020  30200073          mret                          ok    back to 00000178
+-- 10. Older instructions finish before the trap
+  963  00000178  01842383          lw x7, 24(x8)                 ok    x7 = 3 
+-- 11. mtvec and mepc are used right after they were written
+  964  0000017c  00c0016f          jal x2, setup                 ok    x2 = 384 jump to 00000188
+  971  00000188  305110f3  setup:  csrrw x1, mtvec, x2           ok    x1 = 4 CSR 305 = 00000180 
+  973  0000018c  00000073          ecall                         ok    trap 11, handler at 00000180
+  982  00000180  02100193          addi x3, x0, 33               ok    x3 = 33 
+  983  00000184  00c0006f          jal x0, done                  ok    jump to 00000190
+  988  00000190  30509073  done:   csrrw x0, mtvec, x1           ok    CSR 305 = 00000004 
+  989  00000194  00000217          auipc x4, 0                   ok    x4 = 404 
+  990  00000198  01420213          addi x4, x4, 20               ok    x4 = 424 
+  994  0000019c  34121073          csrrw x0, mepc, x4            ok    CSR 341 = 000001a8 
+  995  000001a0  30200073          mret                          ok    back to 000001a8
+-- 12. minstret: an instruction that causes a trap does not count
+  998  000001a8  b02020f3          csrrs x1, minstret, x0        ok    x1 = 345 
+  999  000001ac  00000073          ecall                         ok    trap 11, handler at 00000004
+-- 1. The trap handler, and its address in mtvec
+ 1002  00000004  34202a73          csrrs x20, mcause, x0         ok    x20 = 11 
+ 1003  00000008  34302af3          csrrs x21, mtval, x0          ok    x21 = 0 
+ 1005  0000000c  34102b73          csrrs x22, mepc, x0           ok    x22 = 428 
+ 1006  00000010  30002bf3          csrrs x23, mstatus, x0        ok    x23 = 6144 
+ 1009  00000014  001c0c13          addi x24, x24, 1              ok    x24 = 37 
+ 1010  00000018  004b0c93          addi x25, x22, 4              ok    x25 = 432 
+ 1011  0000001c  341c9073          csrrw x0, mepc, x25           ok    CSR 341 = 000001b0 
+ 1013  00000020  30200073          mret                          ok    back to 000001b0
+-- 12. minstret: an instruction that causes a trap does not count
+ 1018  000001b0  b0202173          csrrs x2, minstret, x0        ok    x2 = 354 
+ 1019  000001b4  401101b3          sub x3, x2, x1                ok    x3 = 9 
+ 1020  000001b8  00342e23          sw x3, 28(x8)                 ok    memory[92] = 9 
+ 1021  000001bc  03842023          sw x24, 32(x8)                ok    memory[96] = 37 
+ 1022  000001c0  0000006f  stop:   jal x0, stop                  ok    jump to 000001c0
+
+x1 = 345
+x2 = 354
+x3 = 9
+x4 = 424
+x5 = 65
+x6 = 65
+x7 = 3
+x8 = 64
+x9 = 305419896
+x10 = 77
+x11 = 3430008
+x12 = 22136
+x13 = 86
+x14 = 224
+x15 = 216
+x16 = 6272
+x17 = 3
+x18 = 7
+x19 = 2
+x20 = 11
+x22 = 428
+x23 = 6144
+x24 = 37
+x25 = 432
+Coverage: 16 of 37 instructions used, plus 0 fence, 198 CSR and 38 traps
+  Not used, so not tested: blt   bge   bltu  bgeu  add   sll   slt   sltu  xor   srl   sra   or    and   slti  sltiu xori  ori   andi  slli  srli  srai 
+  beq   taken 2, not taken 1
+  bne   taken 0, not taken 1  <-- only one direction tested
+TEST PASSED: 397 instructions in 1022 cycles, 39677 checks, 0 errors
+tb/testbench.sv:741: $finish called at 10230000 (1ps)

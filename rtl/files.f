@@ -6,6 +6,7 @@ rv32_imm_gen.sv
 rv32_instruction_decoder.sv
 rv32_branch_unit.sv
 rv32_csr.sv
+rv32_trap_unit.sv
 rv32_random_wait.sv
 rv32_imem.sv
 rv32_dmem.sv

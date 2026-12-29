@@ -68,6 +68,9 @@ CSRS = {0x300: (0x00000088, 0x00001800),     # mstatus: MPIE and MIE, MPP is alw
 CSRS.update({a: (0, 0) for a in range(0xF11, 0xF16)})          # ID registers
 CSRS.update({base + n: (0, 0) for base in (0xB00, 0xB80, 0x320) for n in range(3, 32)})
 COUNTERS = (MCYCLE, MCYCLEH, MINSTRET, MINSTRETH)
+MSTATUS, MTVEC, MSCRATCH, MEPC, MCAUSE, MTVAL = 0x300, 0x305, 0x340, 0x341, 0x342, 0x343
+MIE, MPIE = 1 << 3, 1 << 7                   # Bits of mstatus
+ECALL, EBREAK, MRET = 0x00000073, 0x00100073, 0x30200073
 
 class Csrs:
     def __init__(self):
@@ -92,10 +95,33 @@ class Csrs:
         else:
             self.value[adr] = value
 
-    def step(self, illegal):
+    def step(self, trap):
         """One instruction is finished. The model has no pipeline, so its mcycle is wrong."""
         self.count[MCYCLE] += 1
-        self.count[MINSTRET] += not illegal
+        self.count[MINSTRET] += not trap    # An instruction that traps does not count
+
+    def trap(self, pc, cause, tval):
+        """Save where and why. Return the address of the trap handler."""
+        status = self.value[MSTATUS]
+        self.value[MSTATUS] = MPIE if status & MIE else 0
+        self.value[MEPC], self.value[MCAUSE], self.value[MTVAL] = pc, cause, tval
+        return self.read(MTVEC)
+
+    def mret(self):
+        status = self.value[MSTATUS]
+        self.value[MSTATUS] = MPIE | (MIE if status & MPIE else 0)
+        return self.read(MEPC)
+
+
+def trap_name(w):
+    """Reason of a trap, from the instruction that caused it."""
+    op, f3 = w & 127, w >> 12 & 7
+    if w == ECALL: return "ecall"
+    if w == EBREAK: return "ebreak"
+    if op == 0x03 and f3 in (1, 2, 5): return "misaligned load"
+    if op == 0x23 and f3 in (1, 2): return "misaligned store"
+    if op == 0x6F or op == 0x67 and f3 == 0 or op == 0x63 and f3 not in (2, 3): return "misaligned jump"
+    return "illegal instruction"
 
 
 # ---------------------------------------------------------------- generator
@@ -104,6 +130,9 @@ def generate(seed):
 
     The program is a list of blocks. Jumps only land on the first instruction of
     a later block, so every program is guaranteed to finish.
+
+    The program starts with a trap handler, which saves the reason in registers and
+    goes on with the instruction after the one that has caused the trap.
 
     Half of the source registers are results of the last three instructions, because
     that is where a pipeline can go wrong: it needs a result before it is stored.
@@ -123,7 +152,14 @@ def generate(seed):
         del recent[3:]
         return rd
 
-    blocks = [[addi(BASE, 0, 1024)]]
+    handler = [csr_op(1, TMP, MSCRATCH, TMP)]            # Keep x30 in mscratch
+    handler += [csr_op(2, reg, adr, 0) for reg, adr in
+                rnd.sample([(26, MCAUSE), (27, MTVAL), (28, MSTATUS), (29, MEPC)], rnd.randrange(5))]
+    handler += [csr_op(2, TMP, MEPC, 0), addi(TMP, TMP, 4), csr_op(1, 0, MEPC, TMP),
+                csr_op(1, TMP, MSCRATCH, TMP), MRET]
+    blocks = [[enc_j(0, 4 + 4 * len(handler))] + handler,
+              [addi(1, 0, 4), csr_op(1, 0, MTVEC, 1)],
+              [addi(BASE, 0, 1024)]]
     for i in range(1, 30):                   # Random start values
         blocks.append([enc_u(0x37, i, rnd.getrandbits(20)), addi(i, i, rnd.getrandbits(12))])
 
@@ -131,8 +167,9 @@ def generate(seed):
     while size < NUM_INSTR:
         kind = rnd.choice(["op", "op", "op", "opi", "opi", "load", "load", "load", "store",
                            "store", "branch", "branch", "jal", "jalr", "upper", "loop", "other",
-                           "pointer", "pointer", "csr", "csr"])
+                           "pointer", "pointer", "csr", "csr", "mret", "mtvec", "other", "after"])
         skip = rnd.randrange(1, 9)           # Jump this many blocks forward
+        odd = 2 if rnd.random() < 0.1 else 0  # Misaligned jump target, causes a trap
         far = rnd.randrange(300, 560) if rnd.random() < 0.05 else skip  # Long jump
         if kind == "op":
             f3 = rnd.randrange(8)
@@ -151,21 +188,23 @@ def generate(seed):
             f3 = rnd.choice([0, 1, 2, 4, 5] if kind == "load" else [0, 1, 2])
             # Mostly near x31, so that loads often read what was stored before
             span = 1024 if rnd.random() < 0.2 else 32
-            imm = rnd.randrange(-span, span) & ~((1 << (f3 & 3)) - 1)  # Aligned
+            imm = rnd.randrange(-span, span)
+            if rnd.random() < 0.9:           # Else any address, which can cause a trap
+                imm &= ~((1 << (f3 & 3)) - 1)
             blk = [enc_i(0x03, f3, dst(), BASE, imm) if kind == "load"
                    else enc_s(f3, BASE, reg(), imm)]
         elif kind == "branch":
             rs1 = reg()
             rs2 = rs1 if rnd.random() < 0.25 else reg()
-            blk = [("branch", rnd.choice([0, 1, 4, 5, 6, 7]), rs1, rs2, far)]
+            blk = [("branch", rnd.choice([0, 1, 4, 5, 6, 7]), rs1, rs2, far, odd)]
         elif kind == "jal":
-            blk = [("jal", dst(), far)]
+            blk = [("jal", dst(), far, odd)]
         elif kind == "jalr":                 # Odd targets test that bit 0 is cleared
             blk = [enc_u(0x17, TMP, 0)]
             if rnd.random() < 0.5:           # The address was just loaded, as in a return
                 at = rnd.randrange(-16, 16) * 4
                 blk += [enc_s(2, BASE, TMP, at), addi(TMP, 0, 0), enc_i(0x03, 2, TMP, BASE, at)]
-            blk.append(("jalr", dst(), skip, rnd.randrange(2), 4 * len(blk)))
+            blk.append(("jalr", dst(), skip, rnd.randrange(2) + odd, 4 * len(blk)))
         elif kind == "upper":
             blk = [enc_u(rnd.choice([0x37, 0x17]), dst(), rnd.getrandbits(20))]
         elif kind == "loop":                 # Runs 2 to 5 times, branches backward
@@ -193,19 +232,28 @@ def generate(seed):
                 if r < 0.5:                  # Often the same CSR again
                     adr = last_csr
                 elif r < 0.9:
-                    adr = rnd.choice([0x300, 0x304, 0x305, 0x340, 0x341, 0x342, 0x343, MINSTRET, MINSTRETH])
+                    adr = rnd.choice([0x300, 0x304, 0x340, 0x341, 0x342, 0x343, MINSTRET, MINSTRETH])
                 else:                        # Read-only, always 0, or it does not exist
                     adr = rnd.choice([0x301, 0x310, 0x344, 0xF11, 0xF14, 0xF15, 0xB03, 0xB9F, 0x323,
                                       0x33F, 0x302, 0x306, 0x320, 0x345, 0x3A0, 0x7C0, 0xB01, 0xB81,
                                       0xC00, 0xF10, 0xF16, rnd.choice(range(0xC00))])
-                    if adr in (MCYCLE, MCYCLEH):
+                    if adr in (MCYCLE, MCYCLEH, MTVEC):
                         adr = 0x340
                 last_csr = adr
                 f3 = rnd.choice([1, 2, 3, 5, 6, 7])
                 src = 0 if rnd.random() < 0.2 else rnd.randrange(32) if f3 & 4 else reg()
                 blk.append(csr_op(f3, dst(), adr, src))
-        else:                                # fence, or an illegal instruction
-            blk = [rnd.choice([0x0000000F, 0x0000100F, 0x00000073, 0x00100073,
+        elif kind == "mret":                 # Without a trap: a jump to mepc, the next block
+            blk = [enc_u(0x17, TMP, 0), addi(TMP, TMP, 20), csr_op(1, 0, MEPC, TMP), MRET,
+                   rnd.choice([addi(dst(), 0, 1), enc_s(2, BASE, reg(), 0), csr_op(5, 0, MSCRATCH, 1)])]
+        elif kind == "after":                # Thrown away after a jump, so it must do nothing
+            blk = [("jal", dst(), 1, 0), rnd.choice([MRET, ECALL, EBREAK, 0, csr_op(1, dst(), MSCRATCH, reg()),
+                                                     csr_op(5, 0, MEPC, 4), enc_s(2, BASE, reg(), 0)])]
+        elif kind == "mtvec":                # Any value, and back to the handler at once
+            rd = rnd.randrange(1, 30)
+            blk = [csr_op(1, rd, MTVEC, reg()), csr_op(1, dst(), MTVEC, rd)]
+        else:                                # fence, ecall, ebreak or an illegal instruction
+            blk = [rnd.choice([0x0000000F, 0x0000100F, ECALL, EBREAK, ECALL, EBREAK, 0x10500073, 0x000000F3, 0x00108073,
                                0x02208133, 0x00000000, 0xFFFFFFFF, 0x00003003, 0x00002063])]
         blocks.append(blk)
         size += len(blk)
@@ -226,9 +274,9 @@ def generate(seed):
             pc = len(prog) * 4
             if isinstance(ins, tuple):
                 if ins[0] == "branch":
-                    ins = enc_b(ins[1], ins[2], ins[3], target(b, ins[4]) - pc)
+                    ins = enc_b(ins[1], ins[2], ins[3], target(b, ins[4]) - pc + ins[5])
                 elif ins[0] == "jal":
-                    ins = enc_j(ins[1], target(b, ins[2]) - pc)
+                    ins = enc_j(ins[1], target(b, ins[2]) - pc + ins[3])
                 else:                        # jalr: x30 holds the address of the block
                     ins = enc_i(0x67, 0, ins[1], TMP, target(b, ins[2]) - (pc - ins[4]) + ins[3])
             prog.append(ins)
@@ -260,7 +308,7 @@ def run(prog, max_cycles):
         a, b = x[w >> 15 & 31], x[w >> 20 & 31]
         imm_i, nxt = signed(w >> 20, 12), (pc + 4) & MASK
         result = store = csr_new = None
-        illegal = 0
+        trap = None                                        # (cause, tval)
         if op == 0x33 and (f7 == 0 or (f7 == 0x20 and f3 in (0, 5))):
             result = alu(f3, a, b, f7 == 0x20)
         elif op == 0x13 and (f3 not in (1, 5) or f7 == 0 or (f7 == 0x20 and f3 == 5)):
@@ -280,12 +328,18 @@ def run(prog, max_cycles):
                 nxt = (pc + signed(off, 13)) & MASK
         elif op == 0x03 and f3 in (0, 1, 2, 4, 5):         # loads
             adr, size = (a + imm_i) & MASK, 1 << (f3 & 3)
-            val = int.from_bytes(mem[adr:adr + size], "little")
-            result = val if f3 & 4 else signed(val, 8 * size) & MASK
+            if adr % size:
+                trap = (4, adr)
+            else:
+                val = int.from_bytes(mem[adr:adr + size], "little")
+                result = val if f3 & 4 else signed(val, 8 * size) & MASK
         elif op == 0x23 and f3 < 3:                        # stores
             adr, size = (a + signed(f7 << 5 | rd, 12)) & MASK, 1 << f3
-            mem[adr:adr + size] = (b & ((1 << 8 * size) - 1)).to_bytes(size, "little")
-            store = (adr, b)
+            if adr % size:
+                trap = (6, adr)
+            else:
+                mem[adr:adr + size] = (b & ((1 << 8 * size) - 1)).to_bytes(size, "little")
+                store = (adr, b)
         elif op == 0x73 and f3 & 3 and csrs.legal(f3, w >> 20, w >> 15 & 31):  # CSR instructions
             src = w >> 15 & 31
             operand = src if f3 & 4 else a
@@ -296,15 +350,23 @@ def run(prog, max_cycles):
                 csr_new = result | operand if f3 & 3 == 2 else result & ~operand
         elif op == 0x0F and f3 < 2:                        # fence, fence.i
             pass
-        else:
-            illegal = 1
+        elif w in (ECALL, EBREAK):
+            trap = (11 if w == ECALL else 3, 0)
+        elif w == MRET:
+            nxt = csrs.mret()
+        else:                                              # Illegal instruction
+            trap = (2, 0)
+        if nxt & 3 and trap is None:                       # Misaligned jump target
+            trap = (0, nxt)
+        if trap:                                           # The instruction changes nothing
+            result, nxt = None, csrs.trap(pc, *trap)
         we = result is not None
         trace.append("%08x %08x %d %2d %08x %d %08x %08x %d" % (
             pc, w, we, rd if we else 0, result if we else 0,
-            store is not None, *(store or (0, 0)), illegal))
+            store is not None, *(store or (0, 0)), trap is not None))
         if we and rd:
             x[rd] = result
-        csrs.step(illegal)                                 # The write comes after counting
+        csrs.step(trap)                                    # The write comes after counting
         if csr_new is not None:
             csrs.write(w >> 20, csr_new)
         if nxt == pc:                                      # jal x0, 0: finished
@@ -324,6 +386,7 @@ HAZARDS = ["result used 1 instruction later", "result used 2 instructions later"
            "taken branch or jump", "CSR written, then read at once",
            "old CSR value used at once", "new value for a CSR used at once",
            "load, used at once as jump address"]
+TRAPS = ["illegal instruction", "ecall", "ebreak", "misaligned load", "misaligned store", "misaligned jump"]
 
 def count_hazards(trace):
     """Count the cases in which a pipeline needs a result before it is stored.
@@ -331,7 +394,7 @@ def count_hazards(trace):
     Only cases that can show a bug count: the old value of the register must be
     different from the result.
     """
-    count, x = [0] * len(HAZARDS), [0] * 32
+    count, x = [0] * (len(HAZARDS) + len(TRAPS)), [0] * 32
     last = []                                # (rd, opcode, value, value is new), newest first
     csr_before = None                        # CSR written by the instruction before
     for n, line in enumerate(trace):
@@ -356,6 +419,8 @@ def count_hazards(trace):
             count[9] += ahead[0] == 0 and last[0][1] in (0x6F, 0x67)
             count[12] += ahead[0] == 0 and last[0][1] == 0x73
             count[13] += ahead[0] == 0 and op == 0x73
+        if f[8] == "1":
+            count[len(HAZARDS) + TRAPS.index(trap_name(w))] += 1
         if n + 1 < len(trace):
             count[10] += int(trace[n + 1].split()[0], 16) != int(f[0], 16) + 4
         is_csr = op == 0x73 and f[8] == "0"
@@ -370,13 +435,13 @@ def count_hazards(trace):
 
 def print_hazards():
     rows = [list(map(int, l.split())) for l in open("hazards.txt")]
-    print("How often each pipeline hazard was tested:")
-    for name, n in zip(HAZARDS, map(sum, zip(*rows))):
+    print("How often each pipeline hazard and trap was tested:")
+    for name, n in zip(HAZARDS + ["trap: " + t for t in TRAPS], map(sum, zip(*rows))):
         print("  %-40s %6d%s" % (name, n, "" if n else "  <-- not tested"))
 
 
 # ---------------------------------------------------------------- checker
-FIELDS = ["pc", "instr", "reg_write", "rd", "wb_data", "mem_write", "mem_addr", "store_data", "illegal"]
+FIELDS = ["pc", "instr", "reg_write", "rd", "wb_data", "mem_write", "mem_addr", "store_data", "trap"]
 
 def check():
     exp, act = (open(f).read().splitlines() for f in ("expected.txt", "actual.txt"))

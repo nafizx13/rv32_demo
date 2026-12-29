@@ -5,7 +5,7 @@
 // Description :
 //   Connects the CPU to its instruction and data memories. The program starts
 //   when rst_n goes to 1.
-//   pc and illegal are outputs so that the CPU can be watched from outside.
+//   pc and trap are outputs so that the CPU can be watched from outside.
 //   The retire_ outputs exist only when RV32_RETIRE_PORT is defined. They report
 //   every finished instruction to the testbenches.
 //------------------------------------------------------------------------------
@@ -22,7 +22,7 @@ module rv32_top # (
   output logic [31:0] retire_pc,        // Its address
   output logic [31:0] retire_instr,     // The instruction itself
   output logic [31:0] retire_next_pc,   // Address of the instruction after it
-  output logic        retire_illegal,   // It is not valid and changes nothing
+  output logic        retire_trap,      // It has caused a trap and changes nothing
   output logic        retire_reg_write, // It writes a register
   output logic [4:0]  retire_rd,        // Register number
   output logic [31:0] retire_rd_data,   // Value written to the register
@@ -30,7 +30,7 @@ module rv32_top # (
   output logic [31:0] retire_mem_addr,  // Store address
   output logic [31:0] retire_mem_data,  // Value of rs2, to be stored
 `endif
-  output logic        illegal           // The instruction in write-back is not valid
+  output logic        trap              // The instruction in execute causes a trap
 );
 
   logic        imem_en;
@@ -67,7 +67,7 @@ module rv32_top # (
     .retire_pc        ( retire_pc[31:0]        ),
     .retire_instr     ( retire_instr[31:0]     ),
     .retire_next_pc   ( retire_next_pc[31:0]   ),
-    .retire_illegal   ( retire_illegal         ),
+    .retire_trap      ( retire_trap            ),
     .retire_reg_write ( retire_reg_write       ),
     .retire_rd        ( retire_rd[4:0]         ),
     .retire_rd_data   ( retire_rd_data[31:0]   ),
@@ -75,7 +75,7 @@ module rv32_top # (
     .retire_mem_addr  ( retire_mem_addr[31:0]  ),
     .retire_mem_data  ( retire_mem_data[31:0]  ),
 `endif
-    .illegal          ( illegal                )
+    .trap             ( trap                   )
   );
 
   rv32_imem # (

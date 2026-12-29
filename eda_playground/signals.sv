@@ -18,7 +18,8 @@ $dumpvars(0, retire_valid);
 $dumpvars(0, dut.u_core.pipe_en);
 $dumpvars(0, dut.u_core.fetch_en);
 $dumpvars(0, dut.u_core.ex_bubble);
-$dumpvars(0, dut.u_core.ex_pc_sel);
+$dumpvars(0, dut.u_core.ex_redirect);
+$dumpvars(0, dut.u_core.ex_trap);
 // Results
 $dumpvars(0, dut.u_core.ex_alu_result);
 $dumpvars(0, dut.u_core.dmem_write);

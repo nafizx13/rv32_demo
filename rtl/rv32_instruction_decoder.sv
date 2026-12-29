@@ -11,8 +11,7 @@
 //     Logic 4: Legal instruction check
 //     Logic 5: Outputs, an illegal instruction must not change anything
 //     Logic 6: Which source registers are used
-//   ecall, ebreak, mret, wfi and the M extension are not added yet and decode as
-//   illegal.
+//   wfi and the M extension are not added yet and decode as illegal.
 //------------------------------------------------------------------------------
 module rv32_instruction_decoder
   import rv32_pkg::*;
@@ -20,8 +19,9 @@ module rv32_instruction_decoder
   input  logic [6:0] opcode,    // instr[6:0]
   input  logic [2:0] funct3,    // instr[14:12]
   input  logic [6:0] funct7,    // instr[31:25]
-  input  logic [4:0] rs1,       // instr[19:15], only for the CSR check
-  input  logic [4:0] rs2,       // instr[24:20], only for the CSR check
+  input  logic [4:0] rd,        // instr[11:7],  only to check SYSTEM instructions
+  input  logic [4:0] rs1,       // instr[19:15], only to check SYSTEM instructions
+  input  logic [4:0] rs2,       // instr[24:20], only to check SYSTEM instructions
   output logic [2:0] imm_sel,   // Immediate format, IMM_*
   output logic [1:0] alu_a_sel, // ALU input A, A_*
   output logic       alu_b_sel, // ALU input B, B_*
@@ -33,6 +33,9 @@ module rv32_instruction_decoder
   output logic       branch,    // Jump only if the condition is true
   output logic       jump,      // Always jump
   output logic       csr,       // Read and write a CSR
+  output logic       ecall,     // ecall
+  output logic       ebreak,    // ebreak
+  output logic       mret,      // Return from the trap handler
   output logic       uses_rs1,  // Needs the value of rs1, for the hazard unit
   output logic       uses_rs2,  // Needs the value of rs2, for the hazard unit
   output logic       illegal    // Not a valid instruction
@@ -157,6 +160,10 @@ module rv32_instruction_decoder
   logic ok_jalr;
   logic ok_fence;
   logic ok_csr;
+  logic ok_ecall;
+  logic ok_ebreak;
+  logic ok_mret;
+  logic system_fixed; // All bits except the opcode and instr[31:20] are 0
   logic ok_other;     // No funct3 or funct7 to check
   logic legal;
 
@@ -171,21 +178,31 @@ module rv32_instruction_decoder
   assign ok_jalr   = (opcode[6:0] == OPC_JALR)   & (funct3[2:0] == 3'b000);
   assign ok_fence  = (opcode[6:0] == OPC_FENCE)  & (funct3[2:1] == 2'b00);
   assign ok_csr    = (opcode[6:0] == OPC_SYSTEM) & (funct3[1:0] != 2'b00) & csr_exists & ~(csr_write & csr_readonly);
+
+  // ecall, ebreak and mret have no operands: every bit is fixed
+  assign system_fixed = (opcode[6:0] == OPC_SYSTEM) & (funct3[2:0] == 3'b000) & (rd[4:0] == 5'd0) & (rs1[4:0] == 5'd0);
+  assign ok_ecall     = system_fixed & ({funct7[6:0], rs2[4:0]} == 12'h000);
+  assign ok_ebreak    = system_fixed & ({funct7[6:0], rs2[4:0]} == 12'h001);
+  assign ok_mret      = system_fixed & ({funct7[6:0], rs2[4:0]} == 12'h302);
+
   assign ok_other  = (opcode[6:0] == OPC_JAL) | (opcode[6:0] == OPC_LUI) | (opcode[6:0] == OPC_AUIPC);
 
   assign legal = ok_op | ok_op_imm | ok_load | ok_store | ok_branch | ok_jalr | ok_fence | ok_csr
-               | ok_other;
+               | ok_ecall | ok_ebreak | ok_mret | ok_other;
 
   // Logic 5: Outputs
   // An illegal instruction must not write a register or memory, or jump, so
   // these six signals are forced to 0.
   assign illegal   = ~legal;
-  assign reg_write = legal & reg_write_int;
+  assign reg_write = legal & reg_write_int & ~system_fixed; // Not ecall, ebreak, mret
   assign mem_read  = legal & mem_read_int;
   assign mem_write = legal & mem_write_int;
   assign branch    = legal & branch_int;
   assign jump      = legal & jump_int;
-  assign csr       = legal & csr_int;
+  assign csr       = legal & csr_int & ~system_fixed;
+  assign ecall     = ok_ecall;
+  assign ebreak    = ok_ebreak;
+  assign mret      = ok_mret;
 
   // Logic 6: Which source registers are used
   // Only the opcode decides, not legal: the hazard unit needs this early in the clock

@@ -1,5 +1,5 @@
 ## Test program for rv32_top: uses all 37 RV32I instructions, fence, and
-## seven illegal ones. x31 counts wrong branch paths until section 14, then
+## seven instructions that cause a trap. x31 counts wrong branch paths until section 14, then
 ## becomes the sum of x1 to x30.
 
 # 1. Constants (addi, lui)
@@ -160,10 +160,16 @@ lw   x16, 4(x20)
 lw   x17, 8(x20)
 lw   x18, 12(x20)
 lw   x19, 16(x20)
-# 12. fence does nothing. The others are illegal and must change nothing
+# 12. fence does nothing. The others cause a trap. The handler skips them
 fence rw, rw
-.word 0x021080B3 # mul x1, x1, x1 (Stage 3)
-.word 0x00000073 # ecall (Stage 3)
+jal  x28, traps
+csrrs x28, mepc, x0
+addi x28, x28, 4
+csrrw x0, mepc, x28
+mret
+traps: csrrw x0, mtvec, x28
+.word 0x021080B3 # mul x1, x1, x1 (not yet)
+ecall
 .word 0x00002063 # branch with funct3 = 2
 .word 0x00003003 # load with funct3 = 3
 .word 0x00003023 # store with funct3 = 3
