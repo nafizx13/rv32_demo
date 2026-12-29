@@ -1,7 +1,7 @@
 LINT PASSED
 PASS: all register file checks passed
 PASS: all 10502 ALU checks passed
-logs/basic_test.log:TEST PASSED: 8 instructions in 23 cycles, 1931 checks, 0 errors
-logs/full_test.log:TEST PASSED: 362 instructions in 742 cycles, 29805 checks, 0 errors
+logs/basic_test.log:TEST PASSED: 8 instructions in 20 cycles, 1823 checks, 0 errors
+logs/full_test.log:TEST PASSED: 362 instructions in 644 cycles, 26277 checks, 0 errors
 PASS: seeds 1 to 100, 44428 instructions, no differences
 ALL PASSED

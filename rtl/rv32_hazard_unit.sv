@@ -8,9 +8,9 @@
 //     has not written yet. It waits, and bubbles go into execute.
 //   - Flush: the instruction in execute jumps. The two instructions after it were
 //     fetched by mistake and are thrown away.
-//   This version has no forwarding: decode waits until the value is in the register
-//   file. The register file gives the old value while it is being written, so decode
-//   also waits for an instruction in write-back.
+//   This version has no forwarding: decode waits until the instruction that makes
+//   the value is in write-back. From there, the register file passes it on directly
+//   (bypass).
 //------------------------------------------------------------------------------
 module rv32_hazard_unit
   import rv32_pkg::*;
@@ -27,8 +27,6 @@ module rv32_hazard_unit
   input  logic [4:0]  ex_rd,         // Its destination register
   input  logic        mem_reg_write, // The instruction in memory writes a register
   input  logic [4:0]  mem_rd,        // Its destination register
-  input  logic        wb_reg_write,  // The instruction in write-back writes a register
-  input  logic [4:0]  wb_rd,         // Its destination register
   input  logic        ex_pc_sel,     // The instruction in execute jumps
   output logic        fetch_en,      // 0: PC, instruction memory and IF/ID keep their value
   output logic        id_flush,      // 1: throw away the fetched instruction
@@ -49,16 +47,14 @@ module rv32_hazard_unit
   assign needs_rs2 = valid & (id_rs2[4:0] != 5'd0) & ((id_alu_b_sel == B_RS2) | id_branch | id_mem_write);
 
   // Logic 2: Is the register still on its way?
-  // Compares it with the destination of the three instructions ahead.
+  // Compares it with the destination of the instructions in execute and memory.
   logic rs1_busy;
   logic rs2_busy;
 
   assign rs1_busy = (ex_reg_write  & (ex_rd[4:0]  == id_rs1[4:0]))
-                  | (mem_reg_write & (mem_rd[4:0] == id_rs1[4:0]))
-                  | (wb_reg_write  & (wb_rd[4:0]  == id_rs1[4:0]));
+                  | (mem_reg_write & (mem_rd[4:0] == id_rs1[4:0]));
   assign rs2_busy = (ex_reg_write  & (ex_rd[4:0]  == id_rs2[4:0]))
-                  | (mem_reg_write & (mem_rd[4:0] == id_rs2[4:0]))
-                  | (wb_reg_write  & (wb_rd[4:0]  == id_rs2[4:0]));
+                  | (mem_reg_write & (mem_rd[4:0] == id_rs2[4:0]));
 
   // Logic 3: Stall
   logic stall;

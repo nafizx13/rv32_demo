@@ -4,8 +4,8 @@ A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan 
 to grow it into a small SoC with an AHB-Lite and APB bus.
 
 **Status: Stage 2 is in progress.** The CPU is now a five-stage pipeline. It runs all 37
-main RV32I instructions, plus `fence`. It still waits for every register that is not
-written yet; the bypass and forwarding come next. For the finished single-cycle CPU, use
+main RV32I instructions, plus `fence`. An instruction still waits until the registers it
+needs are in write-back; forwarding comes next. For the finished single-cycle CPU, use
 `git checkout stage1`.
 
 ## Start
@@ -64,7 +64,8 @@ Up to five instructions are in progress at once, one in each stage:
     Memory     rv32_dmem
     Write-back write-back mux -> rv32_regfile (write)
 
-- **Stall:** an instruction waits in decode until its registers are written.
+- **Stall:** an instruction waits in decode until its registers are in write-back. From
+  there, the register file passes the value on directly (bypass).
 - **Flush:** a jump is decided in execute. The two instructions after a taken jump are
   thrown away.
 - In the code, a signal name starts with its stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`.
@@ -97,18 +98,18 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 
 ## Test results
 
-- `full_test.hex`: 362 instructions in 742 cycles, 29,805 checks, 0 errors. Uses all 37
+- `full_test.hex`: 362 instructions in 644 cycles, 26,277 checks, 0 errors. Uses all 37
   instructions
 - Random test: 1,000 programs, 406,241 instructions, no differences. The programs often use a
   result directly after it was calculated or loaded, because that is where a pipeline can
   go wrong. `logs/random.log` counts these cases
-- 26 pipeline bugs were planted on purpose. The random test found all of them,
-  `full_test.hex` found 25
+- 30 pipeline bugs were planted on purpose. The random test found all of them,
+  `full_test.hex` found 29
 - In 102 random programs, the number of cycles was exactly as calculated, so the pipeline
   never waits longer than necessary
-- Speed: 65.6 MHz on a Lattice ECP5 FPGA with both memories (place and route with
+- Speed: 66.4 to 70.7 MHz on a Lattice ECP5 FPGA with both memories (three runs of
   nextpnr). The single-cycle CPU reached 27.6 MHz
-- Size: 2,935 LUTs, 1,455 flops and 6 block RAMs for both memories. No latches
+- Size: 3,004 LUTs, 1,455 flops and 6 block RAMs for both memories. No latches
 
 Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware.
 
@@ -118,7 +119,7 @@ Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware
 - `ecall`, `ebreak`, CSR and M instructions are illegal until Stage 3
 - An illegal instruction changes nothing, sets `illegal` = 1, and the CPU goes on
 - Addresses above 4 KB wrap around
-- Without forwarding, an instruction waits up to 3 cycles for a register
+- Without forwarding, an instruction waits up to 2 cycles for a register
 
 ## Write your own program
 

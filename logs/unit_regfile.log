@@ -1,2 +1,2 @@
 PASS: all register file checks passed
-tb/unit/rv32_regfile_tb.sv:80: $finish called at 729200 (1ps)
+tb/unit/rv32_regfile_tb.sv:91: $finish called at 739200 (1ps)

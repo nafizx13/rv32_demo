@@ -191,7 +191,7 @@ module rv32_core
   );
 
   // Logic 5: Hazard unit
-  // Compares the instruction in decode with the three instructions ahead of it.
+  // Compares the instruction in decode with those in execute and memory.
   logic        ex_reg_write;
   logic        ex_mem_read;
   logic        ex_mem_write;
@@ -234,8 +234,6 @@ module rv32_core
     .ex_rd         ( ex_rd[4:0]        ),
     .mem_reg_write ( mem_reg_write     ),
     .mem_rd        ( mem_rd[4:0]       ),
-    .wb_reg_write  ( wb_reg_write      ),
-    .wb_rd         ( wb_rd[4:0]        ),
     .ex_pc_sel     ( ex_pc_sel         ),
     .fetch_en      ( fetch_en          ),
     .id_flush      ( id_flush          ),

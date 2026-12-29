@@ -58,11 +58,22 @@ module rv32_regfile_tb;
     rs1_addr = 7; #1;
     check("we=0", rs1_data, pat(7));
 
-    // 4. Same-cycle read and write: old value before the edge, new after
-    @(negedge clk); we = 1; wr_addr = 9; wr_data = 32'h1234_5678; rs1_addr = 9; #1;
-    check("before edge", rs1_data, pat(9));
-    @(posedge clk); #1;
-    check("after edge", rs1_data, 32'h1234_5678);
+    // 4. Bypass: a read in the same cycle as the write gives the new value
+    @(negedge clk); we = 1; wr_addr = 9; wr_data = 32'h1234_5678; rs1_addr = 9; rs2_addr = 10; #1;
+    check("bypass port1",         rs1_data, 32'h1234_5678);
+    check("port2 not affected",   rs2_data, pat(10));
+    rs1_addr = 10; rs2_addr = 9; #1;
+    check("bypass port2",         rs2_data, 32'h1234_5678);
+    check("port1 not affected",   rs1_data, pat(10));
+    we = 0; #1;
+    check("no bypass with we=0",  rs2_data, pat(9));
+    we = 1;
+    @(posedge clk); #1; we = 0; #1;
+    check("stored after edge",    rs2_data, 32'h1234_5678);
+    //    x0 is never bypassed
+    @(negedge clk); we = 1; wr_addr = 0; wr_data = 32'hFFFF_FFFF; rs1_addr = 0; rs2_addr = 0; #1;
+    check("x0 no bypass port1",   rs1_data, 32'd0);
+    check("x0 no bypass port2",   rs2_data, 32'd0);
     we = 0;
 
     // 5. Reset clears written data without waiting for a clock edge,
