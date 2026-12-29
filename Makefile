@@ -11,6 +11,7 @@ LINT_OFF  := -Wno-DECLFILENAME -Wno-MULTITOP -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
 
 help:
 	@echo "make all                 lint, unit tests, both programs, random test"
+	@echo "                         every log is kept in logs/, start with logs/summary.log"
 	@echo "make lint                check the RTL with Verilator"
 	@echo "make test                run programs/full_test.hex with all the checkers"
 	@echo "make test HEX=file.hex   run another program"
@@ -19,41 +20,59 @@ help:
 	@echo "make wave                run the test, then open GTKWave"
 	@echo "make hex SRC=programs/x.s   turn assembly into programs/x.hex"
 	@echo "make synth               LUT and flop count with Yosys (needs sv2v)"
-	@echo "make clean               delete build/"
+	@echo "make clean               delete build/, keep logs/"
 
-all: lint unit
+# A failed test also deletes the summary, which would still say ALL PASSED.
+FAILED := rm -f logs/summary.log; exit 1
+
+# Every test keeps its log in logs/. "make all" deletes its old logs first, so an
+# old PASSED cannot be mistaken for a new one when a step fails.
+ALL_LOGS := $(addprefix logs/,lint.log unit_regfile.log unit_alu.log basic_test.log full_test.log random.log summary.log)
+
+all: | logs
+	@rm -f $(ALL_LOGS)
+	@$(MAKE) --no-print-directory lint
+	@$(MAKE) --no-print-directory unit
 	@$(MAKE) --no-print-directory test HEX=programs/basic_test.hex
 	@$(MAKE) --no-print-directory test HEX=programs/full_test.hex
 	@$(MAKE) --no-print-directory random
-	@echo "ALL PASSED"
+	@tail -qn 1 logs/lint.log > logs/summary.log
+	@grep -h PASS logs/unit_regfile.log logs/unit_alu.log >> logs/summary.log
+	@grep -H "TEST PASSED" logs/basic_test.log logs/full_test.log >> logs/summary.log
+	@tail -qn 1 logs/random.log >> logs/summary.log
+	@echo "ALL PASSED" | tee -a logs/summary.log
 
-lint:
-	verilator --lint-only -Wall $(LINT_OFF) --top-module rv32_top $(RTL)
-	@echo "LINT PASSED"
+lint: | logs
+	@echo "verilator --lint-only -Wall $(LINT_OFF) --top-module rv32_top $(RTL)" > logs/lint.log
+	@verilator --lint-only -Wall $(LINT_OFF) --top-module rv32_top $(RTL) >> logs/lint.log 2>&1 \
+	  || { echo "LINT FAILED" >> logs/lint.log; cat logs/lint.log; $(FAILED); }
+	@echo "LINT PASSED" | tee -a logs/lint.log
 
-build:
-	@mkdir -p build
+build logs:
+	@mkdir -p $@
 
 build/sim.out: $(RTL) $(TB) | build
 	iverilog -g2012 -s testbench -o $@ $(RTL) $(TB)
 
-# The full log is in build/test.log. Only the end is printed.
-test: build/sim.out
+# The full log is kept in logs/, named after the program. Only the end is printed.
+test: build/sim.out | logs
 	@cp $(HEX) build/program.hex
 	@cd build && vvp sim.out > test.log 2>&1; true
+	@cp build/test.log logs/$(basename $(notdir $(HEX))).log
 	@grep -E "ERROR|Coverage|Not used|taken" build/test.log | grep -v " ok " || true
-	@grep -q "TEST PASSED" build/test.log || { tail -5 build/test.log; exit 1; }
+	@grep -q "TEST PASSED" build/test.log || { tail -5 build/test.log; $(FAILED); }
 	@echo "$(HEX): $$(grep 'TEST PASSED' build/test.log)"
 
-unit: | build
+unit: | build logs
 	@iverilog -g2012 -s rv32_regfile_tb -o build/regfile.out rtl/standard_macros.sv rtl/rv32_regfile.sv tb/unit/rv32_regfile_tb.sv
 	@iverilog -g2012 -s rv32_alu_tb -o build/alu.out rtl/rv32_pkg.sv rtl/rv32_alu.sv tb/unit/rv32_alu_tb.sv
-	@vvp build/regfile.out | tee build/regfile.log
-	@vvp build/alu.out | tee build/alu.log
-	@grep -q PASS build/regfile.log && grep -q PASS build/alu.log && ! grep -qi FAIL build/regfile.log build/alu.log
+	@vvp build/regfile.out | tee logs/unit_regfile.log
+	@vvp build/alu.out | tee logs/unit_alu.log
+	@{ grep -q PASS logs/unit_regfile.log && grep -q PASS logs/unit_alu.log && ! grep -qi FAIL logs/unit_regfile.log logs/unit_alu.log; } || { $(FAILED); }
 
-random:
-	@random_test/run.sh 1 $(SEEDS)
+random: | logs
+	@random_test/run.sh 1 $(SEEDS) > logs/random.log 2>&1 || { tail -30 logs/random.log; $(FAILED); }
+	@tail -n 1 logs/random.log
 
 wave: test
 	gtkwave build/dump.vcd

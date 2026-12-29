@@ -10,7 +10,8 @@ commands, limits and roadmap.
   RTL change. It must end with `ALL PASSED`
 - `make lint`, `make test HEX=...`, `make unit`, `make random SEEDS=N`
 - One failing random program: `random_test/run.sh SEED SEED 5000 +wave`
-- Full log: `build/test.log`. Waveforms: `build/dump.vcd`
+- Logs: `logs/`, one per test, `logs/summary.log` first. Commit them with the change they
+  tested. Waveforms: `build/dump.vcd`
 
 ## How to work with me
 

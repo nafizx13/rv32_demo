@@ -34,9 +34,11 @@ Then, in this folder:
 | `make wave` | Runs the test and opens the waveform in GTKWave |
 | `make hex SRC=programs/x.s` | Turns assembly into `programs/x.hex` |
 | `make synth` | LUT and flop count. Needs `yosys` and [sv2v](https://github.com/zachjs/sv2v) |
-| `make clean` | Deletes `build/` |
+| `make clean` | Deletes `build/`, keeps `logs/` |
 
-Logs and waveforms go to `build/`. The full log of a test is `build/test.log`.
+Every test keeps its log in `logs/`: start with `logs/summary.log`, then open for example
+`logs/full_test.log` for each cycle. The next run replaces them, and git keeps the old
+versions. Waveforms go to `build/`.
 
 ## Files
 
@@ -48,6 +50,7 @@ Logs and waveforms go to `build/`. The full log of a test is `build/test.log`.
     tools/make_hex.py Assembly to commented hex
     eda_playground/   design.sv for edaplayground.com
     docs/             Stage 1 microarchitecture document (PDF)
+    logs/             Logs of the latest test runs
     CLAUDE.md         Project rules and design decisions for Claude Code
 
 ## How the CPU works

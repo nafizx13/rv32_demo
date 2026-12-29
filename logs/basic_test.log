@@ -1,0 +1,24 @@
+WARNING: rtl/standard_macros.sv:109: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+VCD info: dumpfile dump.vcd opened for output.
+WARNING: tb/testbench.sv:438: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+
+cycle  pc        instr     name     check expected result
+    1  00000000  00500093  addi     ok    x1 = 5 
+    2  00000004  00700113  addi     ok    x2 = 7 
+    3  00000008  002081b3  add      ok    x3 = 12 
+    4  0000000c  00302023  sw       ok    memory[0] = 12 
+    5  00000010  00002203  lw       ok    x4 = 12 
+    6  00000014  401202b3  sub      ok    x5 = 7 
+    7  00000018  00418463  beq      ok    jump to 00000020
+    8  00000020  0000006f  jal      ok    jump to 00000020
+
+x1 = 5
+x2 = 7
+x3 = 12
+x4 = 12
+x5 = 7
+Coverage: 7 of 37 instructions used, plus 0 fence and 0 illegal
+  Not used, so not tested: bne   blt   bge   bltu  bgeu  sll   slt   sltu  xor   srl   sra   or    and   slti  sltiu xori  ori   andi  slli  srli  srai  lui   auipc jalr  lb    lh    lbu   lhu   sb    sh   
+  beq   taken 1, not taken 0  <-- only one direction tested
+TEST PASSED: 8 cycles, 1426 checks, 0 errors
+tb/testbench.sv:522: $finish called at 90000 (1ps)

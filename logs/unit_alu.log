@@ -1,0 +1,2 @@
+PASS: all 10502 ALU checks passed
+tb/unit/rv32_alu_tb.sv:78: $finish called at 10502000 (1ps)

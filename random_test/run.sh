@@ -19,6 +19,7 @@ for SEED in $(seq "$FIRST" "$LAST"); do
     echo "FAIL: seed $SEED. See program.hex, expected.txt and actual.txt in build/random/"
     exit 1
   fi
+  echo "seed $SEED: $N instructions, ok"
   TOTAL=$((TOTAL + N))
 done
 echo "PASS: seeds $FIRST to $LAST, $TOTAL instructions, no differences"
