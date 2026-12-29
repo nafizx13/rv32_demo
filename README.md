@@ -49,7 +49,7 @@ versions. Waveforms go to `build/`.
     random_test/      Random program generator and Python model of RV32I
     tools/make_hex.py Assembly to commented hex
     eda_playground/   design.sv for edaplayground.com
-    docs/             Stage 1 microarchitecture document (PDF)
+    docs/             PDFs: Stage 1 microarchitecture, RV32IM instruction summary
     logs/             Logs of the latest test runs
     CLAUDE.md         Project rules and design decisions for Claude Code
 
