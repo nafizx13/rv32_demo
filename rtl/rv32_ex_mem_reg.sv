@@ -5,7 +5,8 @@
 // Description :
 //   Pipeline register between execute and memory.
 //   bubble = 1 puts an empty instruction into memory. An instruction that causes a
-//   trap is replaced in this way, so it changes nothing.
+//   trap is replaced in this way, so it changes nothing. While an instruction waits in
+//   execute, bubbles follow the older instructions.
 //   The jump is decided in execute, so branch and jump are not needed any more.
 //------------------------------------------------------------------------------
 module rv32_ex_mem_reg (

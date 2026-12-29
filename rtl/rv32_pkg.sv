@@ -21,7 +21,7 @@ package rv32_pkg;
   localparam logic [6:0] OPC_BRANCH = 7'b1100011;
   localparam logic [6:0] OPC_JALR   = 7'b1100111;
   localparam logic [6:0] OPC_JAL    = 7'b1101111;
-  localparam logic [6:0] OPC_SYSTEM = 7'b1110011;  // CSR instructions, ecall, ebreak, mret
+  localparam logic [6:0] OPC_SYSTEM = 7'b1110011;  // CSR instructions, ecall, ebreak, mret, wfi
 
   // ALU operation: {instr[30], funct3}, so R-type maps directly
   localparam logic [3:0] ALU_ADD  = 4'b0_000;
@@ -74,6 +74,11 @@ package rv32_pkg;
   localparam logic [3:0] CAUSE_LOAD    = 4'd4;   // Misaligned load
   localparam logic [3:0] CAUSE_STORE   = 4'd6;   // Misaligned store
   localparam logic [3:0] CAUSE_ECALL   = 4'd11;  // ecall in machine mode
+
+  // Reason of an interrupt. mcause bit 31 is 1 then
+  localparam logic [3:0] IRQ_SOFTWARE = 4'd3;
+  localparam logic [3:0] IRQ_TIMER    = 4'd7;
+  localparam logic [3:0] IRQ_EXTERNAL = 4'd11;
 
   // CSR addresses, instr[31:20]
   localparam logic [11:0] CSR_MSTATUS   = 12'h300;  // Interrupt enable

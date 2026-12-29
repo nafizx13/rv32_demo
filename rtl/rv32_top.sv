@@ -16,6 +16,9 @@ module rv32_top # (
 )(
   input  logic        clk,              // Clock
   input  logic        rst_n,            // Active-low asynchronous reset
+  input  logic        irq_external,     // Interrupts. Each one must stay 1 until the trap
+  input  logic        irq_timer,        // handler has dealt with it. They must be synchronous
+  input  logic        irq_software,     // to clk
   output logic [31:0] pc,               // Address of the instruction in fetch
 `ifdef RV32_RETIRE_PORT
   output logic        retire_valid,     // An instruction finishes in this cycle
@@ -23,6 +26,8 @@ module rv32_top # (
   output logic [31:0] retire_instr,     // The instruction itself
   output logic [31:0] retire_next_pc,   // Address of the instruction after it
   output logic        retire_trap,      // It has caused a trap and changes nothing
+  output logic        retire_irq,       // The trap is an interrupt
+  output logic [3:0]  retire_cause,     // Reason of the trap
   output logic        retire_reg_write, // It writes a register
   output logic [4:0]  retire_rd,        // Register number
   output logic [31:0] retire_rd_data,   // Value written to the register
@@ -62,12 +67,17 @@ module rv32_top # (
     .dmem_addr        ( dmem_addr[31:0]        ),
     .dmem_store_data  ( dmem_store_data[31:0]  ),
     .dmem_load_data   ( dmem_load_data[31:0]   ),
+    .irq_external     ( irq_external           ),
+    .irq_timer        ( irq_timer              ),
+    .irq_software     ( irq_software           ),
 `ifdef RV32_RETIRE_PORT
     .retire_valid     ( retire_valid           ),
     .retire_pc        ( retire_pc[31:0]        ),
     .retire_instr     ( retire_instr[31:0]     ),
     .retire_next_pc   ( retire_next_pc[31:0]   ),
     .retire_trap      ( retire_trap            ),
+    .retire_irq       ( retire_irq             ),
+    .retire_cause     ( retire_cause[3:0]      ),
     .retire_reg_write ( retire_reg_write       ),
     .retire_rd        ( retire_rd[4:0]         ),
     .retire_rd_data   ( retire_rd_data[31:0]   ),

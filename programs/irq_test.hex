@@ -1,0 +1,216 @@
+// Test program for interrupts and wfi. A store to address 0xFFC raises the interrupt
+// inputs, see tb/testbench.sv: bits 2:0 = external, timer, software, bits 15:8 = delay
+// in clock cycles. x9 = 0xFFC. The handler counts interrupts in x25 and exceptions
+// in x24, and takes the next values of the inputs from the table at x27.
+// Code      Address  Instruction                  Result
+
+// 1. The trap handler
+048000EF // 0000          jal x1, main                 x1 = 4, jump to 0048
+34202A73 // 0004          csrrs x20, mcause, x0        runs 129 times
+34102B73 // 0008          csrrs x22, mepc, x0          runs 129 times
+30002BF3 // 000C          csrrs x23, mstatus, x0       runs 129 times
+000A4A63 // 0010          blt x20, x0, irq             runs 129 times
+001C0C13 // 0014          addi x24, x24, 1             runs 80 times
+004B0B13 // 0018          addi x22, x22, 4             runs 80 times
+341B1073 // 001C          csrrw x0, mepc, x22          runs 80 times
+30200073 // 0020          mret                         runs 80 times
+001C8C93 // 0024  irq:    addi x25, x25, 1             runs 49 times
+34402AF3 // 0028          csrrs x21, mip, x0           runs 49 times
+000DAD03 // 002C          lw x26, 0(x27)               runs 49 times
+004D8D93 // 0030          addi x27, x27, 4             runs 49 times
+01A4A023 // 0034          sw x26, 0(x9)                runs 49 times
+34302AF3 // 0038          csrrs x21, mtval, x0         runs 49 times
+00000013 // 003C          addi x0, x0, 0               runs 49 times
+00000013 // 0040          addi x0, x0, 0               runs 49 times
+30200073 // 0044          mret                         runs 49 times
+30509073 // 0048  main:   csrrw x0, mtvec, x1          writes only the CSR
+000014B7 // 004C          lui x9, 0x1                  x9 = 4096
+FFC48493 // 0050          addi x9, x9, -4              x9 = 4092
+20000D93 // 0054          addi x27, x0, 512            x27 = 512
+FFF00413 // 0058          addi x8, x0, -1              x8 = -1
+30441073 // 005C          csrrw x0, mie, x8            writes only the CSR
+30046073 // 0060          csrrsi x0, mstatus, 8        writes only the CSR
+
+// 2. Each interrupt alone, in the middle of other instructions
+30400513 // 0064          addi x10, x0, 0x304          x10 = 772
+00A4A023 // 0068          sw x10, 0(x9)                memory[4092] = 0x304
+00100093 // 006C          addi x1, x0, 1               x1 = 1
+00108093 // 0070          addi x1, x1, 1               x1 = 2
+00108093 // 0074          addi x1, x1, 1               x1 = 3
+00108093 // 0078          addi x1, x1, 1               runs 2 times
+00108093 // 007C          addi x1, x1, 1               x1 = 5
+00108093 // 0080          addi x1, x1, 1               x1 = 6
+00108093 // 0084          addi x1, x1, 1               x1 = 7
+20200513 // 0088          addi x10, x0, 0x202          x10 = 514
+00A4A023 // 008C          sw x10, 0(x9)                memory[4092] = 0x202
+00108093 // 0090          addi x1, x1, 1               x1 = 8
+00108093 // 0094          addi x1, x1, 1               x1 = 9
+00108093 // 0098          addi x1, x1, 1               runs 2 times
+00108093 // 009C          addi x1, x1, 1               x1 = 11
+00108093 // 00A0          addi x1, x1, 1               x1 = 12
+00108093 // 00A4          addi x1, x1, 1               x1 = 13
+10100513 // 00A8          addi x10, x0, 0x101          x10 = 257
+00A4A023 // 00AC          sw x10, 0(x9)                memory[4092] = 0x101
+00108093 // 00B0          addi x1, x1, 1               x1 = 14
+00108093 // 00B4          addi x1, x1, 1               runs 2 times
+00108093 // 00B8          addi x1, x1, 1               x1 = 16
+00108093 // 00BC          addi x1, x1, 1               x1 = 17
+00108093 // 00C0          addi x1, x1, 1               x1 = 18
+00102023 // 00C4          sw x1, 0(x0)                 memory[0] = 0x12
+01902223 // 00C8          sw x25, 4(x0)                memory[4] = 0x3
+
+// 3. All three wait at once: external, then software, then timer
+10000D93 // 00CC          addi x27, x0, 256            x27 = 256
+00300113 // 00D0          addi x2, x0, 3               x2 = 3
+10202023 // 00D4          sw x2, 256(x0)               memory[256] = 0x3
+00200113 // 00D8          addi x2, x0, 2               x2 = 2
+10202223 // 00DC          sw x2, 260(x0)               memory[260] = 0x2
+10002423 // 00E0          sw x0, 264(x0)               memory[264] = 0x0
+30047073 // 00E4          csrrci x0, mstatus, 8        writes only the CSR
+00700513 // 00E8          addi x10, x0, 7              x10 = 7
+00A4A023 // 00EC          sw x10, 0(x9)                memory[4092] = 0x7
+00000193 // 00F0          addi x3, x0, 0               x3 = 0
+00118193 // 00F4  more:   addi x3, x3, 1               runs 6 times
+0061A213 // 00F8          slti x4, x3, 6               runs 6 times
+FE021CE3 // 00FC          bne x4, x0, more             runs 6 times
+30046073 // 0100          csrrsi x0, mstatus, 8        writes only the CSR
+00118193 // 0104          addi x3, x3, 1               runs 4 times
+00118193 // 0108          addi x3, x3, 1               x3 = 8
+00118193 // 010C          addi x3, x3, 1               x3 = 9
+00118193 // 0110          addi x3, x3, 1               x3 = 10
+00118193 // 0114          addi x3, x3, 1               x3 = 11
+00302423 // 0118          sw x3, 8(x0)                 memory[8] = 0xB
+01902623 // 011C          sw x25, 12(x0)               memory[12] = 0x6
+20000D93 // 0120          addi x27, x0, 512            x27 = 512
+
+// 4. Off in mstatus: the interrupt waits, and comes right after it is switched on
+30047073 // 0124          csrrci x0, mstatus, 8        writes only the CSR
+00400513 // 0128          addi x10, x0, 4              x10 = 4
+00A4A023 // 012C          sw x10, 0(x9)                memory[4092] = 0x4
+00100213 // 0130          addi x4, x0, 1               x4 = 1
+00120213 // 0134          addi x4, x4, 1               x4 = 2
+00120213 // 0138          addi x4, x4, 1               x4 = 3
+00120213 // 013C          addi x4, x4, 1               x4 = 4
+00120213 // 0140          addi x4, x4, 1               x4 = 5
+00120213 // 0144          addi x4, x4, 1               x4 = 6
+344022F3 // 0148          csrrs x5, mip, x0            x5 = 2048
+01902823 // 014C          sw x25, 16(x0)               memory[16] = 0x6
+30046073 // 0150          csrrsi x0, mstatus, 8        writes only the CSR
+00120213 // 0154          addi x4, x4, 1               runs 2 times
+01902A23 // 0158          sw x25, 20(x0)               memory[20] = 0x7
+
+// 5. Off in mie: the same
+08000313 // 015C          addi x6, x0, 0x80            x6 = 128
+30433073 // 0160          csrrc x0, mie, x6            writes only the CSR
+00200513 // 0164          addi x10, x0, 2              x10 = 2
+00A4A023 // 0168          sw x10, 0(x9)                memory[4092] = 0x2
+00120213 // 016C          addi x4, x4, 1               x4 = 8
+00120213 // 0170          addi x4, x4, 1               x4 = 9
+00120213 // 0174          addi x4, x4, 1               x4 = 10
+00120213 // 0178          addi x4, x4, 1               x4 = 11
+00120213 // 017C          addi x4, x4, 1               x4 = 12
+00120213 // 0180          addi x4, x4, 1               x4 = 13
+344022F3 // 0184          csrrs x5, mip, x0            x5 = 128
+01902C23 // 0188          sw x25, 24(x0)               memory[24] = 0x7
+304323F3 // 018C          csrrs x7, mie, x6            x7 = 2056
+00120213 // 0190          addi x4, x4, 1               runs 2 times
+01902E23 // 0194          sw x25, 28(x0)               memory[28] = 0x8
+
+// 6. wfi: waits for the interrupt, and the program goes on behind it
+70200513 // 0198          addi x10, x0, 0x702          x10 = 1794
+00A4A023 // 019C          sw x10, 0(x9)                memory[4092] = 0x702
+10500073 // 01A0          wfi                          writes only the CSR
+00120213 // 01A4          addi x4, x4, 1               runs 2 times
+03902023 // 01A8          sw x25, 32(x0)               memory[32] = 0x9
+
+// 7. wfi with interrupts off in mstatus: goes on without a trap
+30047073 // 01AC          csrrci x0, mstatus, 8        writes only the CSR
+70400513 // 01B0          addi x10, x0, 0x704          x10 = 1796
+00A4A023 // 01B4          sw x10, 0(x9)                memory[4092] = 0x704
+10500073 // 01B8          wfi                          writes only the CSR
+00120213 // 01BC          addi x4, x4, 1               x4 = 16
+344022F3 // 01C0          csrrs x5, mip, x0            x5 = 2048
+10500073 // 01C4          wfi                          writes only the CSR
+0004A023 // 01C8          sw x0, 0(x9)                 memory[4092] = 0x0
+00120213 // 01CC          addi x4, x4, 1               x4 = 17
+00120213 // 01D0          addi x4, x4, 1               x4 = 18
+00120213 // 01D4          addi x4, x4, 1               x4 = 19
+344022F3 // 01D8          csrrs x5, mip, x0            x5 = 0
+30046073 // 01DC          csrrsi x0, mstatus, 8        writes only the CSR
+00120213 // 01E0          addi x4, x4, 1               x4 = 20
+03902223 // 01E4          sw x25, 36(x0)               memory[36] = 0x9
+
+// 8. Sweep: the same instructions 40 times, and the interrupt comes one cycle later each
+
+// time. The numbers at the end show if an instruction was lost or done twice
+00200513 // 01E8          addi x10, x0, 2              x10 = 2
+02800593 // 01EC          addi x11, x0, 40             x11 = 40
+000C8613 // 01F0          addi x12, x25, 0             x12 = 9
+00000793 // 01F4          addi x15, x0, 0              x15 = 0
+08002023 // 01F8          sw x0, 128(x0)               memory[128] = 0x0
+34001073 // 01FC          csrrw x0, mscratch, x0       writes only the CSR
+00160613 // 0200  loop:   addi x12, x12, 1             runs 40 times
+20000D93 // 0204          addi x27, x0, 512            runs 40 times
+00A4A023 // 0208          sw x10, 0(x9)                runs 40 times
+08002683 // 020C          lw x13, 128(x0)              runs 41 times
+00168693 // 0210          addi x13, x13, 1             runs 41 times
+08D02023 // 0214          sw x13, 128(x0)              runs 41 times
+00000463 // 0218          beq x0, x0, over             runs 41 times
+06478793 // 021C          addi x15, x15, 100           skipped
+3400E773 // 0220  over:   csrrsi x14, mscratch, 1      runs 41 times
+34002773 // 0224          csrrs x14, mscratch, x0      runs 41 times
+00270713 // 0228          addi x14, x14, 2             runs 41 times
+34071873 // 022C          csrrw x16, mscratch, x14     runs 41 times
+00000073 // 0230          ecall                        runs 41 times
+00178793 // 0234          addi x15, x15, 1             runs 49 times
+08101683 // 0238          lh x13, 129(x0)              runs 41 times
+038008EF // 023C          jal x17, func                runs 49 times
+00178793 // 0240          addi x15, x15, 1             runs 41 times
+08002903 // 0244          lw x18, 128(x0)              runs 41 times
+012787B3 // 0248          add x15, x15, x18            runs 41 times
+00000013 // 024C  wait:   addi x0, x0, 0               runs 53 times
+FECCCEE3 // 0250          blt x25, x12, wait           runs 52 times
+10050513 // 0254          addi x10, x10, 0x100         runs 40 times
+FFF58593 // 0258          addi x11, x11, -1            runs 40 times
+FA0592E3 // 025C          bne x11, x0, loop            runs 40 times
+02F02423 // 0260          sw x15, 40(x0)               memory[40] = 0x3AC
+02E02623 // 0264          sw x14, 44(x0)               memory[44] = 0x51
+03802823 // 0268          sw x24, 48(x0)               memory[48] = 0x50
+03902A23 // 026C          sw x25, 52(x0)               memory[52] = 0x31
+00C0006F // 0270          jal x0, done                 jump to 027C
+00178793 // 0274  func:   addi x15, x15, 1             runs 41 times
+00088067 // 0278          jalr x0, 0(x17)              runs 41 times
+
+// 9. An interrupt instead of mret. It has its own handler, which goes on at x6
+30047073 // 027C  done:   csrrci x0, mstatus, 8        writes only the CSR
+0200016F // 0280          jal x2, setup                x2 = 644, jump to 02A0
+341022F3 // 0284          csrrs x5, mepc, x0           x5 = 724
+0004A023 // 0288          sw x0, 0(x9)                 memory[4092] = 0x0
+34131073 // 028C          csrrw x0, mepc, x6           writes only the CSR
+001C8C93 // 0290          addi x25, x25, 1             x25 = 50
+00000013 // 0294          addi x0, x0, 0               x0 stays 0
+00000013 // 0298          addi x0, x0, 0               x0 stays 0
+30200073 // 029C          mret                         back to 02E4
+30511073 // 02A0  setup:  csrrw x0, mtvec, x2          writes only the CSR
+00000317 // 02A4          auipc x6, 0                  x6 = 676
+04030313 // 02A8          addi x6, x6, 64              x6 = 740
+00100513 // 02AC          addi x10, x0, 1              x10 = 1
+00A4A023 // 02B0          sw x10, 0(x9)                memory[4092] = 0x1
+00000193 // 02B4          addi x3, x0, 0               x3 = 0
+00118193 // 02B8  more2:  addi x3, x3, 1               runs 6 times
+0061A213 // 02BC          slti x4, x3, 6               runs 6 times
+FE021CE3 // 02C0          bne x4, x0, more2            runs 6 times
+00000397 // 02C4          auipc x7, 0                  x7 = 708
+01C38393 // 02C8          addi x7, x7, 28              x7 = 736
+34139073 // 02CC          csrrw x0, mepc, x7           writes only the CSR
+30046073 // 02D0          csrrsi x0, mstatus, 8        writes only the CSR
+30200073 // 02D4          mret                         an interrupt comes first
+064C8C93 // 02D8          addi x25, x25, 100           skipped
+0C8C8C93 // 02DC          addi x25, x25, 200           skipped
+190C8C93 // 02E0          addi x25, x25, 400           skipped
+03902C23 // 02E4          sw x25, 56(x0)               memory[56] = 0x32
+
+// 10. The end, with interrupts off
+30047073 // 02E8          csrrci x0, mstatus, 8        writes only the CSR
+08002083 // 02EC          lw x1, 128(x0)               x1 = 40
+0000006F // 02F0  stop:   jal x0, stop                 end: jumps to itself

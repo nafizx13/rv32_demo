@@ -19,6 +19,8 @@
 //   is not ready, the whole pipeline stands still.
 //   An instruction that can't be executed causes a trap: it changes nothing, the
 //   reason is saved in the CSRs, and the CPU goes on at the trap handler (mtvec).
+//   An interrupt does the same to the instruction that is in execute at that moment.
+//   wfi waits in execute until there is an interrupt.
 //   The retire_ outputs exist only when RV32_RETIRE_PORT is defined. They report
 //   every finished instruction to the testbenches.
 //------------------------------------------------------------------------------
@@ -41,12 +43,17 @@ module rv32_core
   output logic [31:0] dmem_addr,        // Load or store address
   output logic [31:0] dmem_store_data,  // Value to store
   input  logic [31:0] dmem_load_data,   // Loaded value, one clock edge after its address
+  input  logic        irq_external,     // Interrupts. Each one must stay 1 until the trap
+  input  logic        irq_timer,        // handler has dealt with it. They must be synchronous
+  input  logic        irq_software,     // to clk
 `ifdef RV32_RETIRE_PORT
   output logic        retire_valid,     // An instruction finishes in this cycle
   output logic [31:0] retire_pc,        // Its address
   output logic [31:0] retire_instr,     // The instruction itself
   output logic [31:0] retire_next_pc,   // Address of the instruction after it
   output logic        retire_trap,      // It has caused a trap and changes nothing
+  output logic        retire_irq,       // The trap is an interrupt
+  output logic [3:0]  retire_cause,     // Reason of the trap
   output logic        retire_reg_write, // It writes a register
   output logic [4:0]  retire_rd,        // Register number
   output logic [31:0] retire_rd_data,   // Value written to the register
@@ -61,21 +68,28 @@ module rv32_core
   // pipe_en = 0: a memory is not ready, so the whole pipeline stands still. Nothing
   // moves, no register is written, and no new memory access starts. The memory that
   // is ready keeps its output until the other one is ready too.
+  // ex_wait = 1: the instruction in execute needs more time. Execute, decode and fetch
+  // stand still, but the older instructions in memory and write-back go on.
   // The other signals are driven by the hazard unit in Logic 5, and by the trap unit
   // in Logic 9.
-  logic       pipe_en;     // 1: all stages can move
-  logic       fetch_en;    // 0: fetch and decode wait
+  logic       pipe_en;     // 1: both memories are ready
+  logic       ex_wait;     // 1: the instruction in execute is not finished, from Logic 10
+  logic       ex_en;       // 1: execute can take a new instruction
+  logic       id_stall;    // 1: the instruction in decode waits for a loaded value
+  logic       fetch_en;    // 0: the instruction in decode stays there
   logic       id_flush;    // 1: throw away the fetched instruction
   logic       ex_bubble;   // 1: put an empty instruction into execute
   logic       ex_redirect; // 1: execute sends the PC to another address
   logic [1:0] ex_pc_sel;   // Which address, PC_*
 
   assign pipe_en = imem_ready & dmem_ready;
+  assign ex_en   = pipe_en & ~ex_wait;
 
   // Logic 2: Fetch
   // The PC is the address of the next instruction. It normally moves to PC + 4. The
   // instruction in execute can send it to a jump target, to the trap handler, or back
   // from there. Bit 0 of a jump target is cleared, as RISC-V requires for jalr.
+  // During a stall, the mux gives the old PC, unless execute sends it away.
   logic [31:0] if_pc;
   logic [31:0] if_pc_plus4;
   logic [31:0] if_pc_next;
@@ -89,7 +103,7 @@ module rv32_core
   ) u_pc (
     .clk   ( clk              ),
     .rst_n ( rst_n            ),
-    .en    ( fetch_en         ),
+    .en    ( ex_en            ),
     .d     ( if_pc_next[31:0] ),
     .q     ( if_pc[31:0]      )
   );
@@ -98,7 +112,7 @@ module rv32_core
 
   logic [3:0][31:0] pc_mux_in;
 
-  assign pc_mux_in[0][31:0] = if_pc_plus4[31:0];           // PC_PLUS4
+  assign pc_mux_in[0][31:0] = id_stall ? if_pc[31:0] : if_pc_plus4[31:0]; // PC_PLUS4
   assign pc_mux_in[1][31:0] = {ex_alu_result[31:1], 1'b0}; // PC_JUMP
   assign pc_mux_in[2][31:0] = ex_mtvec_pc[31:0];           // PC_TRAP
   assign pc_mux_in[3][31:0] = ex_mepc_pc[31:0];            // PC_MRET
@@ -148,6 +162,7 @@ module rv32_core
   logic        id_ecall;
   logic        id_ebreak;
   logic        id_mret;
+  logic        id_wfi;
   logic        id_uses_rs1;
   logic        id_uses_rs2;
   logic        id_illegal;
@@ -188,6 +203,7 @@ module rv32_core
     .ecall     ( id_ecall          ),
     .ebreak    ( id_ebreak         ),
     .mret      ( id_mret           ),
+    .wfi       ( id_wfi            ),
     .uses_rs1  ( id_uses_rs1       ),
     .uses_rs2  ( id_uses_rs2       ),
     .illegal   ( id_illegal        )
@@ -234,6 +250,7 @@ module rv32_core
   logic        ex_ecall;
   logic        ex_ebreak;
   logic        ex_mret;
+  logic        ex_wfi;
   logic        ex_illegal;
   logic        ex_valid;
   logic [1:0]  ex_alu_a_sel;
@@ -261,7 +278,7 @@ module rv32_core
   logic [31:0] mem_rs2_data;
 
   rv32_hazard_unit u_hazard_unit (
-    .pipe_en      ( pipe_en      ),
+    .ex_en        ( ex_en        ),
     .id_valid     ( id_valid     ),
     .id_rs1       ( id_rs1[4:0]  ),
     .id_rs2       ( id_rs2[4:0]  ),
@@ -272,6 +289,7 @@ module rv32_core
     .mem_mem_read ( mem_mem_read ),
     .mem_rd       ( mem_rd[4:0]  ),
     .ex_redirect  ( ex_redirect  ),
+    .id_stall     ( id_stall     ),
     .fetch_en     ( fetch_en     ),
     .id_flush     ( id_flush     ),
     .ex_bubble    ( ex_bubble    )
@@ -281,7 +299,7 @@ module rv32_core
   rv32_id_ex_reg u_id_ex_reg (
     .clk          ( clk               ),
     .rst_n        ( rst_n             ),
-    .en           ( pipe_en           ),
+    .en           ( ex_en             ),
     .bubble       ( ex_bubble         ),
     .id_reg_write ( id_reg_write      ),
     .id_mem_read  ( id_mem_read       ),
@@ -292,6 +310,7 @@ module rv32_core
     .id_ecall     ( id_ecall          ),
     .id_ebreak    ( id_ebreak         ),
     .id_mret      ( id_mret           ),
+    .id_wfi       ( id_wfi            ),
     .id_illegal   ( id_illegal        ),
     .id_alu_a_sel ( id_alu_a_sel[1:0] ),
     .id_alu_b_sel ( id_alu_b_sel      ),
@@ -315,6 +334,7 @@ module rv32_core
     .ex_ecall     ( ex_ecall          ),
     .ex_ebreak    ( ex_ebreak         ),
     .ex_mret      ( ex_mret           ),
+    .ex_wfi       ( ex_wfi            ),
     .ex_illegal   ( ex_illegal        ),
     .ex_valid     ( ex_valid          ),
     .ex_alu_a_sel ( ex_alu_a_sel[1:0] ),
@@ -435,8 +455,16 @@ module rv32_core
   logic [3:0]  ex_trap_cause;
   logic [31:0] ex_trap_tval;
   logic [1:0]  ex_addr_low;   // Lowest two bits of the ALU sum
+  logic        ex_irq;        // 1: an interrupt is taken instead of the instruction
+  logic        irq_request;   // An interrupt must be taken, from Logic 10
+  logic [3:0]  irq_cause;
 
   assign ex_addr_low[1:0] = ex_alu_a[1:0] + ex_alu_b[1:0];
+
+  // An interrupt needs an instruction in execute, whose address goes to mepc. If execute
+  // is empty, it waits for the next one. wfi is not replaced but finishes, so that the
+  // program goes on behind it.
+  assign ex_irq = irq_request & ex_valid & ~ex_wfi;
 
   rv32_branch_unit # (
     .DATA_WIDTH ( 32 )
@@ -450,6 +478,8 @@ module rv32_core
   );
 
   rv32_trap_unit u_trap_unit (
+    .irq        ( ex_irq              ),
+    .irq_cause  ( irq_cause[3:0]      ),
     .illegal    ( ex_illegal          ),
     .ecall      ( ex_ecall            ),
     .ebreak     ( ex_ebreak           ),
@@ -476,31 +506,44 @@ module rv32_core
   // The old value of the CSR takes the place of the ALU result. From here on it is
   // treated like one, so it is also forwarded. mem_alu_result and wb_alu_result
   // hold either of the two.
+  // wfi waits until an interrupt is waiting that is enabled in mie. mstatus.MIE does not
+  // matter for that, as RISC-V requires.
+  logic             irq_waiting;
+  logic             mem_bubble;    // Nothing goes to memory: a trap, or execute waits
   logic             ex_done;       // An instruction leaves execute without a trap
   logic [31:0]      ex_csr_data;   // Old value of the CSR
   logic [1:0][31:0] result_mux_in;
   logic [31:0]      ex_result;
 
-  assign ex_done = ex_valid & ~ex_trap & pipe_en;
+  assign ex_wait    = ex_wfi & ~irq_waiting;
+  assign mem_bubble = ex_trap | ex_wait;
+  assign ex_done    = ex_valid & ~mem_bubble & pipe_en;
 
   rv32_csr u_csr (
-    .clk        ( clk                ),
-    .rst_n      ( rst_n              ),
-    .en         ( pipe_en            ),
-    .csr        ( ex_csr             ),
-    .addr       ( ex_imm[11:0]       ),
-    .funct3     ( ex_funct3[2:0]     ),
-    .rs1        ( ex_rs1[4:0]        ),
-    .rs1_value  ( ex_rs1_value[31:0] ),
-    .instr_done ( ex_done            ),
-    .trap       ( ex_trap            ),
-    .mret       ( ex_mret            ),
-    .trap_pc    ( ex_pc[31:0]        ),
-    .trap_cause ( ex_trap_cause[3:0] ),
-    .trap_tval  ( ex_trap_tval[31:0] ),
-    .mtvec_pc   ( ex_mtvec_pc[31:0]  ),
-    .mepc_pc    ( ex_mepc_pc[31:0]   ),
-    .read_data  ( ex_csr_data[31:0]  )
+    .clk          ( clk                ),
+    .rst_n        ( rst_n              ),
+    .en           ( pipe_en            ),
+    .csr          ( ex_csr             ),
+    .addr         ( ex_imm[11:0]       ),
+    .funct3       ( ex_funct3[2:0]     ),
+    .rs1          ( ex_rs1[4:0]        ),
+    .rs1_value    ( ex_rs1_value[31:0] ),
+    .instr_done   ( ex_done            ),
+    .irq_external ( irq_external       ),
+    .irq_timer    ( irq_timer          ),
+    .irq_software ( irq_software       ),
+    .irq_waiting  ( irq_waiting        ),
+    .irq_request  ( irq_request        ),
+    .irq_cause    ( irq_cause[3:0]     ),
+    .irq          ( ex_irq             ),
+    .trap         ( ex_trap            ),
+    .mret         ( ex_mret            ),
+    .trap_pc      ( ex_pc[31:0]        ),
+    .trap_cause   ( ex_trap_cause[3:0] ),
+    .trap_tval    ( ex_trap_tval[31:0] ),
+    .mtvec_pc     ( ex_mtvec_pc[31:0]  ),
+    .mepc_pc      ( ex_mepc_pc[31:0]   ),
+    .read_data    ( ex_csr_data[31:0]  )
   );
 
   assign result_mux_in[0][31:0] = ex_alu_result[31:0];
@@ -520,7 +563,7 @@ module rv32_core
     .clk            ( clk                  ),
     .rst_n          ( rst_n                ),
     .en             ( pipe_en              ),
-    .bubble         ( ex_trap              ),
+    .bubble         ( mem_bubble           ),
     .ex_reg_write   ( ex_reg_write         ),
     .ex_mem_read    ( ex_mem_read          ),
     .ex_mem_write   ( ex_mem_write         ),
@@ -600,11 +643,15 @@ module rv32_core
     .clk              ( clk                   ),
     .rst_n            ( rst_n                 ),
     .en               ( pipe_en               ),
+    .ex_en            ( ex_en                 ),
+    .ex_wait          ( ex_wait               ),
     .id_instr         ( id_instr[31:0]        ),
     .ex_bubble        ( ex_bubble             ),
     .ex_pc            ( ex_pc[31:0]           ),
     .ex_next_pc       ( ex_next_pc[31:0]      ),
     .ex_trap          ( ex_trap               ),
+    .ex_irq           ( ex_irq                ),
+    .ex_cause         ( ex_trap_cause[3:0]    ),
     .mem_write        ( mem_mem_write         ),
     .mem_addr         ( mem_alu_result[31:0]  ),
     .mem_store_data   ( mem_rs2_data[31:0]    ),
@@ -616,6 +663,8 @@ module rv32_core
     .retire_instr     ( retire_instr[31:0]    ),
     .retire_next_pc   ( retire_next_pc[31:0]  ),
     .retire_trap      ( retire_trap           ),
+    .retire_irq       ( retire_irq            ),
+    .retire_cause     ( retire_cause[3:0]     ),
     .retire_reg_write ( retire_reg_write      ),
     .retire_rd        ( retire_rd[4:0]        ),
     .retire_rd_data   ( retire_rd_data[31:0]  ),

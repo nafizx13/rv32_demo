@@ -109,7 +109,14 @@ module rom # (
 
   logic [DATA_WIDTH-1:0] mem [0:(2**ADDR_WIDTH)-1];
 
-  initial $readmemh(INIT_FILE, mem);
+  // Words that are not in the file are 0, as in the block RAM of an FPGA. Otherwise the
+  // instruction that is fetched after the end of a program would be x.
+  integer i;
+
+  initial begin
+    for (i = 0; i < 2**ADDR_WIDTH; i = i + 1) mem[i] = {DATA_WIDTH{1'b0}};
+    $readmemh(INIT_FILE, mem);
+  end
 
   always @(posedge clk) begin
     q[DATA_WIDTH-1:0] <= en ? mem[addr[ADDR_WIDTH-1:0]] : q[DATA_WIDTH-1:0];

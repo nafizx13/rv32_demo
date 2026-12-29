@@ -54,6 +54,8 @@ def result_text(code, pc, runs, next_pc):
     if len(runs[pc]) > 1:
         return "runs %d times" % len(runs[pc])
     f = runs[pc][0]
+    if f[9] == "1":
+        return "an interrupt comes first"
     if f[8] == "1":
         return "trap: " + model.trap_name(code)
     op, parts = code & 127, []

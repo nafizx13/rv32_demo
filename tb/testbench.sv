@@ -26,6 +26,13 @@
 //   would be wrong too. A program must end with a jump to itself (0000006f).
 //   Waveforms go to dump.vcd for EPWave.
 //
+//   Interrupts: a program raises them itself, with a store to address FFC (hex):
+//     bits 2:0 = new values of irq_external, irq_timer, irq_software
+//     bits 15:8 = clock cycles to wait before the change
+//   The model can't know in which cycle the CPU takes an interrupt. So the CPU reports
+//   it, and the testbench checks that it was allowed at that moment, and that the CPU
+//   never ignores an interrupt for more than IRQ_WINDOW cycles.
+//
 //   Option +official, for the tests in official_tests/: data.hex is loaded into the
 //   data memory, and x3 must be 1 at the end. These tests check their own results,
 //   so they also find a mistake that the CPU and the model have in common.
@@ -39,6 +46,10 @@ module testbench;
   localparam MCYCLE_TOL = 12;    // mcycle is read before the instruction finishes. It may be
                                  // this many cycles away from the count of the testbench
 
+  localparam IRQ_WINDOW = 12;    // An instruction reads the interrupts at most this many
+                                 // cycles before it finishes
+  localparam IRQ_DEVICE = 32'hFFC; // A store to this address changes the interrupt inputs
+
   // --------------------------------------------------------------------------
   // CPU
   // --------------------------------------------------------------------------
@@ -46,11 +57,16 @@ module testbench;
   logic        rst_n;
   logic [31:0] pc;
   logic        trap;
+  logic        irq_external;
+  logic        irq_timer;
+  logic        irq_software;
   logic        retire_valid;
   logic [31:0] retire_pc;
   logic [31:0] retire_instr;
   logic [31:0] retire_next_pc;
   logic        retire_trap;
+  logic        retire_irq;
+  logic [3:0]  retire_cause;
   logic        retire_reg_write;
   logic [4:0]  retire_rd;
   logic [31:0] retire_rd_data;
@@ -63,6 +79,9 @@ module testbench;
   ) dut (
     .clk              ( clk              ),
     .rst_n            ( rst_n            ),
+    .irq_external     ( irq_external     ),
+    .irq_timer        ( irq_timer        ),
+    .irq_software     ( irq_software     ),
     .pc               ( pc               ),
     .trap             ( trap             ),
     .retire_valid     ( retire_valid     ),
@@ -70,6 +89,8 @@ module testbench;
     .retire_instr     ( retire_instr     ),
     .retire_next_pc   ( retire_next_pc   ),
     .retire_trap      ( retire_trap      ),
+    .retire_irq       ( retire_irq       ),
+    .retire_cause     ( retire_cause     ),
     .retire_reg_write ( retire_reg_write ),
     .retire_rd        ( retire_rd        ),
     .retire_rd_data   ( retire_rd_data   ),
@@ -109,6 +130,8 @@ module testbench;
   logic [31:0] e_cause;         // For mcause
   logic [31:0] e_tval;          // For mtval
   logic        e_mret;
+  logic        e_wfi;
+  logic        e_irq;           // The CPU has taken an interrupt instead of the instruction
   logic        e_jump;          // The CPU must jump
   logic [31:0] e_next_pc;
   logic        e_csr;           // CSR instruction
@@ -130,6 +153,15 @@ module testbench;
     endcase
   endfunction
 
+  // Interrupt inputs in the last IRQ_WINDOW cycles, as bits of mip
+  logic [2:0]  irq_history [0:IRQ_WINDOW-1];
+  logic [31:0] irq_ever;        // 1 in at least one of these cycles
+  logic [31:0] irq_always;      // 1 in all of them
+
+  function [31:0] mip_bits(input logic [2:0] lines); // external, timer, software
+    mip_bits = {20'd0, lines[2], 3'd0, lines[1], 3'd0, lines[0], 3'd0};
+  endfunction
+
   // mcycle as the testbench counts it, for the instruction that finishes now
   function [63:0] cycle_count(input integer offset);
     cycle_count = m_cycle_base + cycle - m_cycle_start + offset;
@@ -147,8 +179,8 @@ module testbench;
       MINSTRET:  csr_value = m_instret[31:0];
       MINSTRETH: csr_value = m_instret[63:32];
       // The model does not know how long the CPU takes, so it uses the value of the CPU.
-      // check_instruction looks if it is possible
-      MCYCLE, MCYCLEH: csr_value = retire_rd_data;
+      // check_instruction looks if it is possible. The same for the interrupt inputs in mip
+      MCYCLE, MCYCLEH, 12'h344: csr_value = retire_rd_data;
       default:   csr_value = 32'd0;
     endcase
   endfunction
@@ -197,6 +229,8 @@ module testbench;
       e_cause      = 32'd0;
       e_tval       = 32'd0;
       e_mret       = 1'b0;
+      e_wfi        = 1'b0;
+      e_irq        = 1'b0;
       e_csr        = 1'b0;
       e_csr_write  = 1'b0;
       e_csr_addr   = w[31:20];
@@ -274,6 +308,7 @@ module testbench;
         32'h0000_0073: begin e_name = "ecall";  e_trap = 1; e_cause = 32'd11; end
         32'h0010_0073: begin e_name = "ebreak"; e_trap = 1; e_cause = 32'd3;  end
         32'h3020_0073: begin e_name = "mret";   e_mret = 1; e_next_pc = csr_value(12'h341); end
+        32'h1050_0073: begin e_name = "wfi";    e_wfi = 1;  end
 
         default: e_illegal = 1'b1;
       endcase
@@ -338,6 +373,13 @@ module testbench;
       if (e_jump && e_next_pc[1:0] != 2'b00) begin
         e_trap = 1'b1;  e_cause = 32'd0;  e_tval = e_next_pc;
       end
+      // Interrupt: the instruction is not executed at all. check_instruction looks if the
+      // CPU was allowed to take it
+      if (retire_irq === 1'b1) begin
+        e_irq       = 1'b1;  e_trap = 1'b1;  e_cause = {1'b1, 27'd0, retire_cause};  e_tval = 32'd0;
+        e_csr       = 1'b0;  e_mret = 1'b0;  e_wfi   = 1'b0;
+        e_csr_write = 1'b0;
+      end
       if (e_trap) begin
         e_reg_write = 1'b0;
         e_mem_write = 1'b0;
@@ -396,6 +438,38 @@ module testbench;
     end
   endtask
 
+  // Interrupts that can be taken now: mstatus.MIE = 1, and enabled in mie
+  function [31:0] irq_enabled(input integer unused);
+    irq_enabled = (csr_value(12'h300) & 32'h8) != 0 ? csr_value(12'h304) : 32'd0;
+  endfunction
+
+  // The interrupt that wins: external, then software, then timer. 0 if there is none
+  function [31:0] irq_winner(input logic [31:0] waiting);
+    irq_winner = waiting[11] ? 32'd11 : waiting[3] ? 32'd3 : waiting[7] ? 32'd7 : 32'd0;
+  endfunction
+
+  task check_interrupt;
+    logic [31:0] ever;
+    logic [31:0] always_1;
+    begin
+      ever     = irq_ever   & irq_enabled(0);
+      always_1 = irq_always & irq_enabled(0);
+      if (e_irq) begin
+        check("interrupt was waiting and enabled", {31'd0, ever[e_cause[4:0]]}, 32'd1);
+        // One that wins over it must not have been there all the time
+        check("interrupt has the right order",
+              {31'd0, irq_winner(always_1 | (32'd1 << e_cause[4:0])) == {28'd0, e_cause[3:0]}}, 32'd1);
+      end
+      else if (!e_wfi)
+        check("interrupt that was ignored", irq_winner(always_1), 32'd0);
+      else // wfi goes on when an interrupt is enabled in mie. mstatus.MIE does not matter
+        check("wfi has a reason to go on", {31'd0, (irq_ever & csr_value(12'h304)) != 0}, 32'd1);
+      if (e_csr && e_csr_addr == 12'h344)
+        check("mip shows the interrupt inputs",
+              {31'd0, (retire_rd_data & ~irq_ever) == 0 && (~retire_rd_data & irq_always) == 0}, 32'd1);
+    end
+  endtask
+
   // Checks before the clock edge that finishes the instruction
   task check_instruction;
     logic [31:0] mask;
@@ -405,6 +479,9 @@ module testbench;
       check("PC lowest 2 bits",      {30'd0, retire_pc[1:0]},        32'd0);
       check("instruction",           retire_instr,                   e_instr);
       check("trap",                  {31'd0, retire_trap},           {31'd0, e_trap});
+      if (e_trap)
+        check("cause of the trap",   {28'd0, retire_cause},          {28'd0, e_cause[3:0]});
+      check_interrupt;
 
       // 2. Register write
       check("register write enable", {31'd0, retire_reg_write},      {31'd0, e_reg_write});
@@ -439,6 +516,7 @@ module testbench;
     begin
       check("retire_valid without an instruction", {31'd0, retire_valid},     32'd0);
       check("trap without an instruction",         {31'd0, retire_trap},      32'd0);
+      check("interrupt without an instruction",    {31'd0, retire_irq},       32'd0);
       check("register write without instruction",  {31'd0, retire_reg_write}, 32'd0);
       check("store without an instruction",        {31'd0, retire_mem_write}, 32'd0);
     end
@@ -532,7 +610,10 @@ module testbench;
       if (e_mem_write)                 $write("memory[%0d] = %0d ", e_mem_addr, $signed(e_mem_value));
       if (e_csr_write)                 $write("CSR %03x = %08x ", e_csr_addr, e_csr_value);
       if (e_jump)                      $write("jump to %08x", e_next_pc);
-      if (e_trap)                      $write("trap %0d, handler at %08x", e_cause, e_next_pc);
+      if (e_irq)                       $write("INTERRUPT %0d instead, handler at %08x", e_cause[3:0], e_next_pc);
+      else if (e_trap)                 $write("trap %0d, handler at %08x", e_cause, e_next_pc);
+      if (e_mem_write && e_mem_addr == IRQ_DEVICE)
+        $write("-> interrupts %03b after %0d cycles", e_mem_value[2:0], e_mem_value[15:8]);
       if (e_mret)                      $write("back to %08x", e_next_pc);
       $write("\n");
     end
@@ -548,6 +629,7 @@ module testbench;
   integer n_fence;
   integer n_csr;
   integer n_trap;
+  integer n_irq;
   integer cpu_traps;  // Cycles with trap = 1, the output of rv32_top
 
   // The 37 instructions, 5 letters each, with branches as numbers 0 to 5
@@ -567,14 +649,16 @@ module testbench;
     logic [39:0] this_name;
     begin
       $sformat(this_name, "%-5s", e_name);
+      if (e_irq) this_name = "-    "; // Replaced by an interrupt, so it was not used
       for (k = 0; k < NUM_NAMES; k = k + 1)
         if (name_of(k) == this_name) begin
           used[k] = used[k] + 1;
           if (e_jump) taken[k] = taken[k] + 1;
         end
-      if (e_name == "fence") n_fence   = n_fence + 1;
+      if (e_name == "fence" && !e_irq) n_fence   = n_fence + 1;
       if (e_csr)             n_csr     = n_csr + 1;
       if (e_trap)            n_trap    = n_trap + 1;
+      if (e_irq)             n_irq     = n_irq + 1;
     end
   endtask
 
@@ -584,8 +668,8 @@ module testbench;
     begin
       n_used = 0;
       for (k = 0; k < NUM_NAMES; k = k + 1) if (used[k] != 0) n_used = n_used + 1;
-      $display("Coverage: %0d of %0d instructions used, plus %0d fence, %0d CSR and %0d traps",
-               n_used, NUM_NAMES, n_fence, n_csr, n_trap);
+      $display("Coverage: %0d of %0d instructions used, plus %0d fence, %0d CSR, %0d traps and %0d interrupts",
+               n_used, NUM_NAMES, n_fence, n_csr, n_trap - n_irq, n_irq);
       if (n_used != NUM_NAMES) begin
         $write("  Not used, so not tested:");
         for (k = 0; k < NUM_NAMES; k = k + 1) if (used[k] == 0) $write(" %0s", name_of(k));
@@ -608,6 +692,12 @@ module testbench;
   integer finished;   // Finished instructions
   integer waiting;    // Cycles since the last one
   logic   done;
+  logic [2:0] irq_lines; // external, timer, software
+  logic [2:0] irq_next;  // Their values after irq_delay cycles
+  integer     irq_delay; // 0: nothing to change
+
+  assign {irq_external, irq_timer, irq_software} = irq_lines;
+
   logic   official;   // Option +official
   logic [31:0] verdict; // x3 at the end of an official test
 
@@ -646,6 +736,11 @@ module testbench;
     n_fence   = 0;
     n_csr     = 0;
     n_trap    = 0;
+    n_irq     = 0;
+    irq_lines = 3'b000;
+    irq_next  = 3'b000;
+    irq_delay = 0;
+    for (i = 0; i < IRQ_WINDOW; i = i + 1) irq_history[i] = 3'b000;
     cpu_traps = 0;
 
     checks = 0;
@@ -671,6 +766,15 @@ module testbench;
       waiting = waiting + 1;
       if (trap !== 1'b0) cpu_traps = cpu_traps + 1;
 
+      for (i = IRQ_WINDOW - 1; i > 0; i = i - 1) irq_history[i] = irq_history[i-1];
+      irq_history[0] = irq_lines;
+      irq_ever   = 32'd0;
+      irq_always = 32'hFFFF_FFFF;
+      for (i = 0; i < IRQ_WINDOW; i = i + 1) begin
+        irq_ever   = irq_ever   | mip_bits(irq_history[i]);
+        irq_always = irq_always & mip_bits(irq_history[i]);
+      end
+
       if (retire_valid === 1'b1) begin
         finished = finished + 1;
         waiting  = 0;
@@ -691,7 +795,11 @@ module testbench;
           if (finished == MAX_PRINT) $display("  ... more instructions are checked but not printed");
         end
 
-        if (e_next_pc == m_pc) done = 1'b1; // Jump to itself: end of the program
+        if (e_next_pc == m_pc && !e_trap) done = 1'b1; // Jump to itself: end of the program
+        if (e_mem_write && e_mem_addr == IRQ_DEVICE) begin
+          irq_next  = e_mem_value[2:0];
+          irq_delay = e_mem_value[15:8] + 1;
+        end
         model_update;
       end
       else check_empty;
@@ -709,6 +817,10 @@ module testbench;
       end
 
       @(negedge clk);
+      if (irq_delay > 0) begin
+        irq_delay = irq_delay - 1;
+        if (irq_delay == 0) irq_lines = irq_next;
+      end
       if (errors == 0) begin
         check_after_edge;
         if (errors != 0) begin

@@ -16,10 +16,12 @@ mkdir -p "$ROOT/build/random" && cd "$ROOT/build/random" || exit 1
 TOTAL=0
 rm -f hazards.txt
 for SEED in $(seq "$FIRST" "$LAST"); do
-  N=$(python3 -B "$MODEL" gen "$SEED" "$MAX") || exit 1
+  python3 -B "$MODEL" gen "$SEED" || exit 1
   rm -f actual.txt
-  vvp sim.out +max="$MAX" $WAVE > sim.log 2>&1
-  if ! python3 -B "$MODEL" check; then
+  # Odd seeds: random interrupts
+  vvp sim.out +max="$MAX" +irq=$((SEED % 2 * SEED)) $WAVE > sim.log 2>&1
+  if ! N=$(python3 -B "$MODEL" check "$MAX"); then
+    echo "$N"
     echo "FAIL: seed $SEED. See program.hex, expected.txt and actual.txt in build/random/"
     exit 1
   fi

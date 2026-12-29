@@ -22,9 +22,13 @@ module rv32_if_id_reg (
   // Logic 1: Valid bit
   // 0 means that decode is empty: after reset, and after a taken jump. An empty
   // stage must not write a register or memory, or jump.
+  // flush works even if the instruction in decode waits (en = 0), because then this
+  // instruction is thrown away too.
   logic valid;
+  logic valid_en;
 
-  assign valid = ~flush;
+  assign valid    = ~flush;
+  assign valid_en = en | flush;
 
   dff # (
     .FLOP_WIDTH  ( 1    ),
@@ -32,7 +36,7 @@ module rv32_if_id_reg (
   ) u_valid (
     .clk   ( clk      ),
     .rst_n ( rst_n    ),
-    .en    ( en       ),
+    .en    ( valid_en ),
     .d     ( valid    ),
     .q     ( id_valid )
   );

@@ -11,33 +11,41 @@
 //     csrrc, csrrci: new value = old value with the operand bits set to 0
 //   The decoder has already checked that the CSR exists and may be written.
 //   At a trap, the CPU itself writes mepc, mcause, mtval and mstatus.
-//   mie has no effect yet. Interrupts will use it.
+//   The interrupt inputs appear in mip. An interrupt is requested when its bit is 1 in
+//   mip and in mie, and mstatus.MIE = 1.
 //------------------------------------------------------------------------------
 module rv32_csr
   import rv32_pkg::*;
 (
-  input  logic        clk,        // Clock
-  input  logic        rst_n,      // Active-low asynchronous reset
-  input  logic        en,         // 0: the pipeline stands still, write nothing
-  input  logic        csr,        // The instruction in execute is a CSR instruction
-  input  logic [11:0] addr,       // CSR address, instr[31:20]
-  input  logic [2:0]  funct3,     // Which of the six instructions
-  input  logic [4:0]  rs1,        // Register number, or the constant of csrrwi, csrrsi, csrrci
-  input  logic [31:0] rs1_value,  // Newest value of rs1
-  input  logic        instr_done, // A valid instruction leaves execute, for minstret
-  input  logic        trap,       // The instruction in execute causes a trap
-  input  logic        mret,       // The instruction in execute is mret
-  input  logic [31:0] trap_pc,    // Its address, for mepc
-  input  logic [3:0]  trap_cause, // Reason, for mcause
-  input  logic [31:0] trap_tval,  // Wrong address or 0, for mtval
-  output logic [31:0] mtvec_pc,   // Address of the trap handler
-  output logic [31:0] mepc_pc,    // Address to go back to
-  output logic [31:0] read_data   // Old value of the CSR
+  input  logic         clk,          // Clock
+  input  logic         rst_n,        // Active-low asynchronous reset
+  input  logic         en,           // 0: the pipeline stands still, write nothing
+  input  logic         csr,          // The instruction in execute is a CSR instruction
+  input  logic [11:0]  addr,         // CSR address, instr[31:20]
+  input  logic [2:0]   funct3,       // Which of the six instructions
+  input  logic [4:0]   rs1,          // Register number, or the constant of csrrwi, csrrsi, csrrci
+  input  logic [31:0]  rs1_value,    // Newest value of rs1
+  input  logic         instr_done,   // A valid instruction leaves execute, for minstret
+  input  logic         irq_external, // Interrupt inputs. Each one must stay 1 until the trap
+  input  logic         irq_timer,    // handler has dealt with it. They must be synchronous
+  input  logic         irq_software, // to clk
+  output logic         irq_waiting,  // An interrupt is waiting that is enabled in mie
+  output logic         irq_request,  // And mstatus.MIE = 1, so it must be taken
+  output logic [3:0]   irq_cause,    // Which one, IRQ_*
+  input  logic         irq,          // It is taken instead of the instruction in execute
+  input  logic         trap,         // The instruction in execute causes a trap, or irq = 1
+  input  logic         mret,         // The instruction in execute is mret
+  input  logic [31:0]  trap_pc,      // Its address, for mepc
+  input  logic [3:0]   trap_cause,   // Reason, for mcause
+  input  logic [31:0]  trap_tval,    // Wrong address or 0, for mtval
+  output logic [31:0]  mtvec_pc,     // Address of the trap handler
+  output logic [31:0]  mepc_pc,      // Address to go back to
+  output logic [31:0]  read_data     // Old value of the CSR
 );
 
   // Logic 1: Which CSR?
-  // The CSRs that are not in this list are always 0: mstatush, mip, the ID registers
-  // and the counters 3 to 31.
+  // The CSRs that are not in this list are always 0: mstatush, the ID registers and the
+  // counters 3 to 31.
   logic sel_mstatus;
   logic sel_misa;
   logic sel_mie;
@@ -46,6 +54,7 @@ module rv32_csr
   logic sel_mepc;
   logic sel_mcause;
   logic sel_mtval;
+  logic sel_mip;
   logic sel_mcycle;
   logic sel_mcycleh;
   logic sel_minstret;
@@ -59,6 +68,7 @@ module rv32_csr
   assign sel_mepc      = addr[11:0] == CSR_MEPC;
   assign sel_mcause    = addr[11:0] == CSR_MCAUSE;
   assign sel_mtval     = addr[11:0] == CSR_MTVAL;
+  assign sel_mip       = addr[11:0] == CSR_MIP;
   assign sel_mcycle    = addr[11:0] == CSR_MCYCLE;
   assign sel_mcycleh   = addr[11:0] == CSR_MCYCLEH;
   assign sel_minstret  = addr[11:0] == CSR_MINSTRET;
@@ -82,15 +92,16 @@ module rv32_csr
     endcase
   end
 
-  // An instruction that causes a trap is never a CSR instruction, because an illegal
-  // CSR access has csr = 0. So write, take_trap and take_mret are never 1 together.
+  // An instruction that causes a trap by itself is never a CSR instruction, because an
+  // illegal CSR access has csr = 0. But an interrupt can replace any instruction, so
+  // write and take_mret need ~irq.
   logic take_trap; // The trap happens at this clock edge
   logic take_mret;
 
   assign take_trap = trap & en;
-  assign take_mret = mret & en;
+  assign take_mret = mret & en & ~irq;
 
-  assign write = csr & en & ((funct3[1:0] == 2'b01) | (rs1[4:0] != 5'd0));
+  assign write = csr & en & ~irq & ((funct3[1:0] == 2'b01) | (rs1[4:0] != 5'd0));
 
   // Logic 3: Interrupt enables
   // mstatus: bit 3 (MIE) enables all interrupts, bit 7 (MPIE) keeps its old value
@@ -143,10 +154,48 @@ module rv32_csr
   assign {mstatus_mpie, mstatus_mie}    = mstatus_q[1:0];
   assign {mie_meie, mie_mtie, mie_msie} = mie_q[2:0];
 
-  // Logic 4: Trap registers
+  // Logic 4: Interrupts
+  // mip shows the three inputs. A program can only read it. The inputs go through one
+  // flop first, so that they can't make a long path.
+  // If several interrupts are waiting, the order is external, software, timer.
+  logic [2:0] mip_d;
+  logic [2:0] mip_q;
+  logic       mip_meip;
+  logic       mip_mtip;
+  logic       mip_msip;
+  logic       external_waiting;
+  logic       timer_waiting;
+  logic       software_waiting;
+  logic [3:0] internal_cause;
+
+  assign mip_d[2:0] = {irq_external, irq_timer, irq_software};
+
+  dff # (
+    .FLOP_WIDTH  ( 3    ),
+    .RESET_VALUE ( 3'd0 )
+  ) u_mip (
+    .clk   ( clk        ),
+    .rst_n ( rst_n      ),
+    .en    ( 1'b1       ),
+    .d     ( mip_d[2:0] ),
+    .q     ( mip_q[2:0] )
+  );
+
+  assign {mip_meip, mip_mtip, mip_msip} = mip_q[2:0];
+
+  assign external_waiting = mip_meip & mie_meie;
+  assign timer_waiting    = mip_mtip & mie_mtie;
+  assign software_waiting = mip_msip & mie_msie;
+
+  assign irq_waiting         = external_waiting | timer_waiting | software_waiting;
+  assign irq_request         = irq_waiting & mstatus_mie;
+  assign internal_cause[3:0] = software_waiting ? IRQ_SOFTWARE : IRQ_TIMER;
+  assign irq_cause[3:0]      = external_waiting ? IRQ_EXTERNAL : internal_cause[3:0];
+
+  // Logic 5: Trap registers
   // Addresses of instructions are multiples of 4, so mtvec and mepc do not store
   // bits 1:0. They read as 0.
-  // A trap writes mepc, mcause and mtval. Bit 31 of mcause is 0 for an exception.
+  // A trap writes mepc, mcause and mtval. Bit 31 of mcause is 1 for an interrupt.
   logic        wr_mtvec;
   logic        wr_mscratch;
   logic        wr_mepc;
@@ -168,9 +217,9 @@ module rv32_csr
   logic [31:0] mcause_d;
   logic [31:0] mtval_d;
 
-  assign mepc_d[31:2]   = trap ? trap_pc[31:2]            : new_value[31:2];
-  assign mcause_d[31:0] = trap ? {28'd0, trap_cause[3:0]} : new_value[31:0];
-  assign mtval_d[31:0]  = trap ? trap_tval[31:0]          : new_value[31:0];
+  assign mepc_d[31:2]   = trap ? trap_pc[31:2]                 : new_value[31:2];
+  assign mcause_d[31:0] = trap ? {irq, 27'd0, trap_cause[3:0]} : new_value[31:0];
+  assign mtval_d[31:0]  = trap ? trap_tval[31:0]               : new_value[31:0];
 
   dff # (
     .FLOP_WIDTH  ( 30    ),
@@ -230,7 +279,7 @@ module rv32_csr
   assign mtvec_pc[31:0] = {mtvec[31:2], 2'b00};
   assign mepc_pc[31:0]  = {mepc[31:2], 2'b00};
 
-  // Logic 5: Counters
+  // Logic 6: Counters
   // mcycle counts clock cycles, also while the pipeline stands still. minstret
   // counts finished instructions. Both have 64 bits, in two CSRs of 32 bits.
   // minstret already counts in execute, because every instruction that leaves execute
@@ -274,7 +323,7 @@ module rv32_csr
     .q     ( minstret[63:0]   )
   );
 
-  // Logic 6: Read
+  // Logic 7: Read
   // At most one sel_ is 1, so its value goes through, and all others are 0. If none
   // is 1, the result is 0.
   assign read_data[31:0] =
@@ -286,6 +335,7 @@ module rv32_csr
     | ({32{sel_mepc}}      & mepc_pc[31:0])
     | ({32{sel_mcause}}    & mcause[31:0])
     | ({32{sel_mtval}}     & mtval[31:0])
+    | ({32{sel_mip}}       & {20'd0, mip_meip, 3'd0, mip_mtip, 3'd0, mip_msip, 3'd0})
     | ({32{sel_mcycle}}    & mcycle[31:0])
     | ({32{sel_mcycleh}}   & mcycle[63:32])
     | ({32{sel_minstret}}  & minstret[31:0])

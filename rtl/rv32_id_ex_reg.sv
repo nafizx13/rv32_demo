@@ -10,7 +10,7 @@
 module rv32_id_ex_reg (
   input  logic        clk,          // Clock
   input  logic        rst_n,        // Active-low asynchronous reset
-  input  logic        en,           // 0: a memory is not ready, keep everything
+  input  logic        en,           // 0: the instruction in execute waits, keep everything
   input  logic        bubble,       // 1: put an empty instruction into execute
   input  logic        id_reg_write, // Write rd
   input  logic        id_mem_read,  // Load
@@ -21,6 +21,7 @@ module rv32_id_ex_reg (
   input  logic        id_ecall,     // ecall
   input  logic        id_ebreak,    // ebreak
   input  logic        id_mret,      // Return from the trap handler
+  input  logic        id_wfi,       // Wait for an interrupt
   input  logic        id_illegal,   // Not a valid instruction
   input  logic [1:0]  id_alu_a_sel, // ALU input A, A_* in rv32_pkg
   input  logic        id_alu_b_sel, // ALU input B, B_*
@@ -44,6 +45,7 @@ module rv32_id_ex_reg (
   output logic        ex_ecall,     // ecall
   output logic        ex_ebreak,    // ebreak
   output logic        ex_mret,      // Return from the trap handler
+  output logic        ex_wfi,       // Wait for an interrupt
   output logic        ex_illegal,   // Not a valid instruction
   output logic        ex_valid,     // 0: execute is empty
   output logic [1:0]  ex_alu_a_sel, // ALU input A, A_* in rv32_pkg
@@ -65,27 +67,27 @@ module rv32_id_ex_reg (
   // A bubble sets them to 0, so the instruction cannot write a register or memory,
   // cannot jump, and cannot cause a trap.
   // ex_valid is 1 for every instruction and 0 for a bubble.
-  logic [10:0] control;   // All control signals together
-  logic [10:0] control_q; // The same signals, one clock edge later
+  logic [11:0] control;   // All control signals together
+  logic [11:0] control_q; // The same signals, one clock edge later
 
-  assign control[10:0] = {id_reg_write, id_mem_read, id_mem_write, id_branch,
+  assign control[11:0] = {id_reg_write, id_mem_read, id_mem_write, id_branch,
                           id_jump, id_csr, id_ecall, id_ebreak, id_mret,
-                          id_illegal, 1'b1}
-                         & {11{~bubble}};
+                          id_wfi, id_illegal, 1'b1}
+                         & {12{~bubble}};
 
   dff # (
-    .FLOP_WIDTH  ( 11    ),
-    .RESET_VALUE ( 11'd0 )
+    .FLOP_WIDTH  ( 12    ),
+    .RESET_VALUE ( 12'd0 )
   ) u_control (
     .clk   ( clk             ),
     .rst_n ( rst_n           ),
     .en    ( en              ),
-    .d     ( control[10:0]   ),
-    .q     ( control_q[10:0] )
+    .d     ( control[11:0]   ),
+    .q     ( control_q[11:0] )
   );
 
   assign {ex_reg_write, ex_mem_read, ex_mem_write, ex_branch, ex_jump, ex_csr,
-          ex_ecall, ex_ebreak, ex_mret, ex_illegal, ex_valid} = control_q[10:0];
+          ex_ecall, ex_ebreak, ex_mret, ex_wfi, ex_illegal, ex_valid} = control_q[11:0];
 
   // Logic 2: Everything else
   // In a bubble these values are not used, so they need no special case.

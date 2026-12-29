@@ -6,7 +6,7 @@ commands, limits and roadmap.
 
 ## Commands
 
-- `make all`: lint, unit tests, four programs, 100 random programs and the official tests,
+- `make all`: lint, unit tests, five programs, 100 random programs and the official tests,
   with fast and with slow memories. Run it after every
   RTL change. It must end with `ALL PASSED`
 - `make lint`, `make test HEX=...`, `make unit`, `make random SEEDS=N`. `WAIT=1` makes the
@@ -101,6 +101,8 @@ commands, limits and roadmap.
 
 - `tb/testbench.sv` has its own model of RV32I and reads `program.hex`. A new program
   needs no testbench change, but must end with a jump to itself
+- No model can know in which cycle the CPU takes an interrupt. `retire_irq` reports it, and
+  both models check that it was allowed, and that no interrupt is ignored for 12 cycles
 - `random_test/rv32_model.py` is a second model. Both are written from the RISC-V spec.
   Never copy logic from the RTL into a model, and never change a model only to make a
   test pass
@@ -132,7 +134,7 @@ commands, limits and roadmap.
 ## Next: Stage 3, traps and M
 
 - Build order: 1. official RV32I tests (done), 2. CSRs (done), 3. exceptions and `mret` (done),
-  4. interrupts and `wfi`, 5. multiply, 6. divide, 7. official tests for M and machine mode
+  4. interrupts and `wfi` (done), 5. multiply, 6. divide, 7. official tests for M and machine mode
 - Only machine mode
 - CSRs are read and written in execute. The old value replaces the ALU result before EX/MEM,
   so forwarding needs no change. The CSR address is the immediate, and the constant of
@@ -144,6 +146,15 @@ commands, limits and roadmap.
   a bubble in EX/MEM, so it changes nothing. Older instructions finish normally
 - The trap unit gets the lowest two address bits from its own small adder. Waiting for the
   whole ALU made the clock slow
+- An interrupt replaces the instruction in execute and wins over its own trap. If execute is
+  empty, it waits for the next instruction, because `mepc` needs its address. `wfi` is never
+  replaced, so the program goes on behind it
+- `ex_wait` = 1: execute keeps its instruction, bubbles go to memory, and the older
+  instructions finish. Multiply and divide will use it too
+- `fetch_en` does not depend on `ex_redirect`, which is known late in the cycle. The PC is
+  always enabled when execute moves, and during a stall its mux gives the old PC
+- To do after step 6: make execute shorter again, for example by deciding in decode where a
+  value will be forwarded from. The clock is 57 to 63 MHz
 - `retire_trap` reports a trap to the testbenches. The output `trap` of `rv32_top` is for
   watching the CPU from outside
 - A misaligned load or store causes a trap

@@ -7,7 +7,8 @@ to grow it into a small SoC with an AHB-Lite and APB bus.
 It runs all 37 main RV32I instructions, plus `fence` and the six CSR instructions. ALU
 results are forwarded, so an instruction waits only for a value that is just being
 loaded, or for a slow memory. Illegal instructions, misaligned addresses, `ecall` and
-`ebreak` cause a trap, and `mret` returns from it. For the finished single-cycle CPU, use
+`ebreak` cause a trap, and `mret` returns from it. There are three interrupt inputs, and
+`wfi` waits for them. For the finished single-cycle CPU, use
 `git checkout stage1`.
 
 ## Start
@@ -84,6 +85,11 @@ Up to five instructions are in progress at once, one in each stage:
 - **Trap:** an instruction that can't be executed changes nothing. The CPU saves its address
   in `mepc` and the reason in `mcause` and `mtval`, and goes on at the trap handler, whose
   address is in `mtvec`. `mret` goes back to `mepc`. The pipeline treats both like a jump.
+- **Interrupt:** the inputs `irq_external`, `irq_timer` and `irq_software` appear in `mip`. An
+  interrupt is taken if it is enabled in `mie` and `mstatus`. It replaces the instruction
+  that is in execute at that moment, which is done after the trap handler.
+- **Execute can wait:** `wfi` stays in execute until there is an interrupt. The older
+  instructions finish.
 - **CSRs:** the special registers are read and written in execute. The old value goes to rd
   and is forwarded like an ALU result.
 - In the code, a signal name starts with its stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`.
@@ -124,15 +130,20 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   instructions. With slow memories: 995 cycles
 - `csr_test.hex`: 129 instructions in 167 cycles, 7,690 checks, 0 errors
 - `trap_test.hex`: 397 instructions in 571 cycles, 23,441 checks, 0 errors. 38 traps
-- Random test: 1,000 programs, 647,403 instructions, no differences, with fast and with slow
-  memories. The programs often use a result directly after it was calculated or loaded,
-  because that is where a pipeline can go wrong. `logs/random.log` counts these cases and
-  the traps
+- Random test: 1,000 programs, 825,720 instructions, no differences, with fast and with slow
+  memories. Every second program gets random interrupts, more than 16,000 in total. The
+  programs often use a result directly after it was calculated or loaded, because that is
+  where a pipeline can go wrong. `logs/random.log` counts these cases and the traps
 - Official RISC-V tests: all 41 RV32I tests pass, with fast and with slow memories. Two
   more can't run here: `fence_i` writes to its own program, and `ma_data` needs misaligned
   loads and stores
 - 33 pipeline bugs were planted on purpose. The random test found all of them, the official
   tests 31 and `full_test.hex` 25
+- `irq_test.hex`: 2,499 instructions in 3,694 cycles, 149,416 checks, 0 errors. 50
+  interrupts. One part runs the same code 40 times, and the interrupt comes one cycle later
+  each time
+- 32 bugs were planted in the interrupts and in the waiting of execute. `irq_test.hex` and
+  the random test together found all of them
 - 34 bugs were planted in the traps. `trap_test.hex` and the random test each found 33 of
   them, and together all
 - 27 bugs were planted in the CSRs and in the waiting for registers. `csr_test.hex` and the
@@ -141,15 +152,17 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   found all of them, `full_test.hex` with slow memories 15, but with fast memories only 1
 - In 102 random programs, the number of cycles was exactly as calculated (Stage 2, fast
   memories)
-- Speed: 59.9 to 63.1 MHz on a Lattice ECP5 FPGA with both memories (six runs of
+- Speed: 57.4 to 62.7 MHz on a Lattice ECP5 FPGA with both memories (six runs of
   nextpnr). The single-cycle CPU reached 27.6 MHz
-- Size: 4,794 LUTs, 1,757 flops and 6 block RAMs for both memories. No latches
+- Size: 4,178 LUTs, 1,761 flops and 6 block RAMs for both memories. No latches
 
 Not tested yet: real hardware.
 
 ## Known limits
 
-- `wfi` and M instructions are still illegal, and there are no interrupts yet
+- M instructions are still illegal
+- An interrupt input must be synchronous to the clock and stay 1 until the trap handler has
+  dealt with it
 - Misaligned loads and stores are not done by the hardware. They cause a trap
 - `mtval` is 0 after an illegal instruction, which the RISC-V specification allows
 - Addresses above 4 KB wrap around
@@ -162,6 +175,9 @@ Not tested yet: real hardware.
 1. Copy `programs/basic_test.s` and change it. It must end with `stop: jal x0, stop`.
 2. `make hex SRC=programs/my_test.s`
 3. `make test HEX=programs/my_test.hex`
+
+A program can raise interrupts itself with a store to address `0xFFC`, see the start of
+`tb/testbench.sv` and `programs/irq_test.s`.
 
 If an instruction can cause a trap, the program must first write the address of a trap
 handler to `mtvec`, see `programs/trap_test.s`.

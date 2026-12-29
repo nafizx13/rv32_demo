@@ -1,10 +1,14 @@
 """Random RV32I program generator, reference model and result checker.
 
-  python3 rv32_model.py gen SEED MAX_CYCLES   writes program.hex and expected.txt
-  python3 rv32_model.py check                 compares expected.txt with actual.txt
-  python3 rv32_model.py hazards               prints how often each hazard was tested
+  python3 rv32_model.py gen SEED    writes program.hex. Odd seeds are made for interrupts
+  python3 rv32_model.py check MAX   runs program.hex on the model, writes expected.txt and
+                                    compares it with actual.txt from the CPU
+  python3 rv32_model.py hazards     prints how often each hazard was tested
 
 The model is written from the RISC-V spec and does not look at the RTL.
+
+Interrupts: the model can't know when the CPU takes one. So the check looks at actual.txt
+for that, and only decides whether it was allowed or had to happen.
 """
 import random
 import sys
@@ -64,18 +68,22 @@ CSRS = {0x300: (0x00000088, 0x00001800),     # mstatus: MPIE and MIE, MPP is alw
         0x341: (0xFFFFFFFC, 0),              # mepc: a multiple of 4
         0x342: (MASK, 0),                    # mcause
         0x343: (MASK, 0),                    # mtval
-        0x344: (0, 0)}                       # mip: no interrupts yet
+        0x344: (0, 0)}                       # mip: shows the interrupt inputs, see Csrs.mip
 CSRS.update({a: (0, 0) for a in range(0xF11, 0xF16)})          # ID registers
 CSRS.update({base + n: (0, 0) for base in (0xB00, 0xB80, 0x320) for n in range(3, 32)})
 COUNTERS = (MCYCLE, MCYCLEH, MINSTRET, MINSTRETH)
 MSTATUS, MTVEC, MSCRATCH, MEPC, MCAUSE, MTVAL = 0x300, 0x305, 0x340, 0x341, 0x342, 0x343
 MIE, MPIE = 1 << 3, 1 << 7                   # Bits of mstatus
-ECALL, EBREAK, MRET = 0x00000073, 0x00100073, 0x30200073
+ECALL, EBREAK, MRET, WFI = 0x00000073, 0x00100073, 0x30200073, 0x10500073
+MIP, CSR_MIE = 0x344, 0x304
+EXTERNAL, TIMER, SOFTWARE = 11, 7, 3         # Interrupts: bit in mip and mie, and mcause
+IRQ_DEVICE = 0xFFC                           # Only for make_hex.py, see tb/testbench.sv
 
 class Csrs:
     def __init__(self):
         self.value = dict.fromkeys(CSRS, 0)
         self.count = {MCYCLE: 0, MINSTRET: 0}   # 64 bits each
+        self.mip = 0                            # Interrupt inputs
 
     def legal(self, f3, adr, src):
         write = f3 & 3 == 1 or src != 0
@@ -84,6 +92,8 @@ class Csrs:
     def read(self, adr):
         if adr in COUNTERS:
             return self.count[adr & ~0x80] >> (32 if adr & 0x80 else 0) & MASK
+        if adr == MIP:
+            return self.mip
         mask, ones = CSRS[adr]
         return self.value[adr] & mask | ones
 
@@ -106,6 +116,14 @@ class Csrs:
         self.value[MSTATUS] = MPIE if status & MIE else 0
         self.value[MEPC], self.value[MCAUSE], self.value[MTVAL] = pc, cause, tval
         return self.read(MTVEC)
+
+    def irq(self, waiting):
+        """The interrupt that must be taken: external, then software, then timer. Or None."""
+        if self.value[MSTATUS] & MIE:
+            for cause in (EXTERNAL, SOFTWARE, TIMER):
+                if waiting & self.read(CSR_MIE) & 1 << cause:
+                    return cause
+        return None
 
     def mret(self):
         status = self.value[MSTATUS]
@@ -131,13 +149,16 @@ def generate(seed):
     The program is a list of blocks. Jumps only land on the first instruction of
     a later block, so every program is guaranteed to finish.
 
-    The program starts with a trap handler, which saves the reason in registers and
-    goes on with the instruction after the one that has caused the trap.
+    The program starts with a trap handler. After an exception it saves the reason in
+    registers and goes on with the instruction after the one that has caused the trap.
+    After an interrupt it changes no register, because an interrupt can come anywhere,
+    and goes back to the same instruction.
 
     Half of the source registers are results of the last three instructions, because
     that is where a pipeline can go wrong: it needs a result before it is stored.
     """
     rnd = random.Random(seed)
+    irq = seed % 2 == 1
     recent = [1, 2, 3]                       # Last destination registers, newest first
     last_csr = 0x340
 
@@ -152,14 +173,18 @@ def generate(seed):
         del recent[3:]
         return rd
 
-    handler = [csr_op(1, TMP, MSCRATCH, TMP)]            # Keep x30 in mscratch
-    handler += [csr_op(2, reg, adr, 0) for reg, adr in
-                rnd.sample([(26, MCAUSE), (27, MTVAL), (28, MSTATUS), (29, MEPC)], rnd.randrange(5))]
-    handler += [csr_op(2, TMP, MEPC, 0), addi(TMP, TMP, 4), csr_op(1, 0, MEPC, TMP),
-                csr_op(1, TMP, MSCRATCH, TMP), MRET]
+    exception = [csr_op(2, reg, adr, 0) for reg, adr in
+                 rnd.sample([(26, MCAUSE), (27, MTVAL), (28, MSTATUS), (29, MEPC)], rnd.randrange(5))]
+    exception += [csr_op(2, TMP, MEPC, 0), addi(TMP, TMP, 4), csr_op(1, 0, MEPC, TMP), enc_j(0, 8)]
+    interrupt = [enc_s(2, BASE, TMP, 1020)]
+    handler = [csr_op(1, TMP, MSCRATCH, TMP),            # Keep x30 in mscratch
+               csr_op(2, TMP, MCAUSE, 0), enc_b(4, TMP, 0, 4 + 4 * len(exception))]  # Negative: interrupt
+    handler += exception + interrupt + [csr_op(1, TMP, MSCRATCH, TMP), MRET]
     blocks = [[enc_j(0, 4 + 4 * len(handler))] + handler,
               [addi(1, 0, 4), csr_op(1, 0, MTVEC, 1)],
               [addi(BASE, 0, 1024)]]
+    if irq:                                  # Enable all interrupts
+        blocks.append([addi(1, 0, -1), csr_op(1, 0, CSR_MIE, 1), csr_op(6, 0, MSTATUS, 8)])
     for i in range(1, 30):                   # Random start values
         blocks.append([enc_u(0x37, i, rnd.getrandbits(20)), addi(i, i, rnd.getrandbits(12))])
 
@@ -167,7 +192,8 @@ def generate(seed):
     while size < NUM_INSTR:
         kind = rnd.choice(["op", "op", "op", "opi", "opi", "load", "load", "load", "store",
                            "store", "branch", "branch", "jal", "jalr", "upper", "loop", "other",
-                           "pointer", "pointer", "csr", "csr", "mret", "mtvec", "other", "after"])
+                           "pointer", "pointer", "csr", "csr", "mret", "mtvec", "other", "after"]
+                          + ["enable", "enable", "wfi"] * irq)
         skip = rnd.randrange(1, 9)           # Jump this many blocks forward
         odd = 2 if rnd.random() < 0.1 else 0  # Misaligned jump target, causes a trap
         far = rnd.randrange(300, 560) if rnd.random() < 0.05 else skip  # Long jump
@@ -244,16 +270,25 @@ def generate(seed):
                 src = 0 if rnd.random() < 0.2 else rnd.randrange(32) if f3 & 4 else reg()
                 blk.append(csr_op(f3, dst(), adr, src))
         elif kind == "mret":                 # Without a trap: a jump to mepc, the next block
-            blk = [enc_u(0x17, TMP, 0), addi(TMP, TMP, 20), csr_op(1, 0, MEPC, TMP), MRET,
+            # Interrupts are off first, because the handler would change mepc
+            blk = [csr_op(7, 0, MSTATUS, 8), enc_u(0x17, TMP, 0), addi(TMP, TMP, 20), csr_op(1, 0, MEPC, TMP), MRET,
                    rnd.choice([addi(dst(), 0, 1), enc_s(2, BASE, reg(), 0), csr_op(5, 0, MSCRATCH, 1)])]
         elif kind == "after":                # Thrown away after a jump, so it must do nothing
             blk = [("jal", dst(), 1, 0), rnd.choice([MRET, ECALL, EBREAK, 0, csr_op(1, dst(), MSCRATCH, reg()),
                                                      csr_op(5, 0, MEPC, 4), enc_s(2, BASE, reg(), 0)])]
         elif kind == "mtvec":                # Any value, and back to the handler at once
             rd = rnd.randrange(1, 30)
-            blk = [csr_op(1, rd, MTVEC, reg()), csr_op(1, dst(), MTVEC, rd)]
+            blk = [csr_op(7, 0, MSTATUS, 8), csr_op(1, rd, MTVEC, reg()), csr_op(1, dst(), MTVEC, rd)]
+        elif kind == "enable":               # Interrupts on, after random writes to mstatus and mie
+            rd = rnd.randrange(1, 30)
+            blk = [addi(rd, 0, rnd.choice([-1, 0x088, 0x008, 0x080])), csr_op(rnd.choice([1, 2]), 0, CSR_MIE, rd),
+                   csr_op(6, 0, MSTATUS, 8)]
+        elif kind == "wfi":                  # With at least one interrupt enabled, or it waits forever
+            rd = rnd.randrange(1, 30)
+            blk = [addi(rd, 0, rnd.choice([-1, 0x088, 0x008])), csr_op(1, 0, CSR_MIE, rd),
+                   csr_op(rnd.choice([6, 7]), 0, MSTATUS, 8), WFI]
         else:                                # fence, ecall, ebreak or an illegal instruction
-            blk = [rnd.choice([0x0000000F, 0x0000100F, ECALL, EBREAK, ECALL, EBREAK, 0x10500073, 0x000000F3, 0x00108073,
+            blk = [rnd.choice([0x0000000F, 0x0000100F, ECALL, EBREAK, ECALL, EBREAK, 0x105000F3, 0x000000F3, 0x00108073,
                                0x02208133, 0x00000000, 0xFFFFFFFF, 0x00003003, 0x00002063])]
         blocks.append(blk)
         size += len(blk)
@@ -299,17 +334,50 @@ def taken(f3, a, b):
     return {0: a == b, 1: a != b, 4: signed(a) < signed(b), 5: signed(a) >= signed(b),
             6: a < b, 7: a >= b}[f3]
 
-def run(prog, max_cycles):
-    """Execute the program. Return one trace line per instruction, and the final state."""
+def check_irq(csrs, w, seen):
+    """What the CPU had to do with interrupts. Return its cause, None or "wfi must wait".
+
+    seen: what the CPU did, and which inputs were 1 at some time (ever) and all the time
+    (always) in the last clock cycles before the instruction finished.
+    """
+    if w == WFI:
+        return None if seen["ever"] & csrs.read(CSR_MIE) else "wfi must wait"
+    cause = seen["irq"]
+    if cause is not None and csrs.irq(seen["ever"] & 1 << cause) == cause \
+            and csrs.irq(seen["always"] | 1 << cause) == cause:
+        return cause
+    return csrs.irq(seen["always"])
+
+def run(prog, max_cycles, actual=None):
+    """Execute the program. Return one trace line per instruction, and the final state.
+
+    actual: for every instruction what the CPU did with interrupts, see check_irq. Without
+    it, a store to IRQ_DEVICE raises interrupts, as in tb/testbench.sv, but its delay
+    counts instructions.
+    """
     x, mem, pc, trace, csrs = [0] * 32, bytearray(MEM_BYTES), 0, [], Csrs()
-    for _ in range(max_cycles):
+    lines = delay = 0                                      # Interrupts of IRQ_DEVICE
+    for n in range(max_cycles):
         w = prog[pc // 4]
+        if actual is None:
+            delay = 1 if w == WFI and delay else delay
+            csrs.mip = lines if delay == 1 else csrs.mip
+            delay -= delay > 0
+            seen = {"ever": csrs.mip, "always": csrs.mip, "irq": None}
+            irq = csrs.irq(csrs.mip) if w != WFI else None
+        else:
+            seen = actual[n] if n < len(actual) else {"ever": 0, "always": 0, "irq": None, "value": 0}
+            irq = check_irq(csrs, w, seen)
+            # mip: the value that the CPU has read, if it is possible
+            csrs.mip = seen["value"] if seen["value"] & ~seen["ever"] == 0 == ~seen["value"] & seen["always"] else seen["always"]
         op, rd, f3, f7 = w & 127, w >> 7 & 31, w >> 12 & 7, w >> 25
         a, b = x[w >> 15 & 31], x[w >> 20 & 31]
         imm_i, nxt = signed(w >> 20, 12), (pc + 4) & MASK
         result = store = csr_new = None
         trap = None                                        # (cause, tval)
-        if op == 0x33 and (f7 == 0 or (f7 == 0x20 and f3 in (0, 5))):
+        if irq is not None:                                # The instruction is not executed
+            trap = (1 << 31 | irq, 0) if irq != "wfi must wait" else (0, 0)
+        elif op == 0x33 and (f7 == 0 or (f7 == 0x20 and f3 in (0, 5))):
             result = alu(f3, a, b, f7 == 0x20)
         elif op == 0x13 and (f3 not in (1, 5) or f7 == 0 or (f7 == 0x20 and f3 == 5)):
             result = alu(f3, a, imm_i & MASK, f3 == 5 and f7 == 0x20)
@@ -354,6 +422,8 @@ def run(prog, max_cycles):
             trap = (11 if w == ECALL else 3, 0)
         elif w == MRET:
             nxt = csrs.mret()
+        elif w == WFI:
+            pass
         else:                                              # Illegal instruction
             trap = (2, 0)
         if nxt & 3 and trap is None:                       # Misaligned jump target
@@ -361,9 +431,13 @@ def run(prog, max_cycles):
         if trap:                                           # The instruction changes nothing
             result, nxt = None, csrs.trap(pc, *trap)
         we = result is not None
-        trace.append("%08x %08x %d %2d %08x %d %08x %08x %d" % (
+        if actual is None and store and store[0] == IRQ_DEVICE:
+            lines = sum(1 << cause for bit, cause in enumerate((SOFTWARE, TIMER, EXTERNAL)) if store[1] >> bit & 1)
+            delay = (store[1] >> 8 & 255) + 1
+        trace.append("%08x %08x %d %2d %08x %d %08x %08x %d %d %2d %03x %03x" % (
             pc, w, we, rd if we else 0, result if we else 0,
-            store is not None, *(store or (0, 0)), trap is not None))
+            store is not None, *(store or (0, 0)), trap is not None,
+            irq is not None, trap[0] & 15 if trap else 0, seen["ever"], seen["always"]))
         if we and rd:
             x[rd] = result
         csrs.step(trap)                                    # The write comes after counting
@@ -386,7 +460,8 @@ HAZARDS = ["result used 1 instruction later", "result used 2 instructions later"
            "taken branch or jump", "CSR written, then read at once",
            "old CSR value used at once", "new value for a CSR used at once",
            "load, used at once as jump address"]
-TRAPS = ["illegal instruction", "ecall", "ebreak", "misaligned load", "misaligned store", "misaligned jump"]
+TRAPS = ["illegal instruction", "ecall", "ebreak", "misaligned load", "misaligned store", "misaligned jump",
+         "external interrupt", "timer interrupt", "software interrupt"]
 
 def count_hazards(trace):
     """Count the cases in which a pipeline needs a result before it is stored.
@@ -420,7 +495,10 @@ def count_hazards(trace):
             count[12] += ahead[0] == 0 and last[0][1] == 0x73
             count[13] += ahead[0] == 0 and op == 0x73
         if f[8] == "1":
-            count[len(HAZARDS) + TRAPS.index(trap_name(w))] += 1
+            name = trap_name(w)
+            if f[9] == "1":
+                name = {"11": "external", "7": "timer"}.get(f[10], "software") + " interrupt"
+            count[len(HAZARDS) + TRAPS.index(name)] += 1
         if n + 1 < len(trace):
             count[10] += int(trace[n + 1].split()[0], 16) != int(f[0], 16) + 4
         is_csr = op == 0x73 and f[8] == "0"
@@ -441,10 +519,24 @@ def print_hazards():
 
 
 # ---------------------------------------------------------------- checker
-FIELDS = ["pc", "instr", "reg_write", "rd", "wb_data", "mem_write", "mem_addr", "store_data", "trap"]
+FIELDS = ["pc", "instr", "reg_write", "rd", "wb_data", "mem_write", "mem_addr", "store_data", "trap",
+          "interrupt", "cause", "irq_ever", "irq_always"]
 
-def check():
-    exp, act = (open(f).read().splitlines() for f in ("expected.txt", "actual.txt"))
+def check(max_cycles):
+    act = open("actual.txt").read().splitlines()
+    seen = []
+    for f in map(str.split, act):
+        if len(f) == len(FIELDS):
+            seen.append({"irq": int(f[10]) if f[9] == "1" else None, "value": int(f[4], 16) if "x" not in f[4] else 0,
+                         "ever": int(f[11], 16), "always": int(f[12], 16)})
+    program = [int(line, 16) for line in open("program.hex")]
+    trace, state = run(program, max_cycles, seen)
+    exp = trace + state
+    open("expected.txt", "w").write("\n".join(exp) + "\n")
+    open("hazards.txt", "a").write(" ".join(map(str, count_hazards(trace))) + "\n")
+    if exp == act:
+        print(len(trace))
+        return 0
     for n, (e, a) in enumerate(zip(exp, act)):
         if e != a:
             print("  First difference at line %d of expected.txt" % (n + 1))
@@ -456,19 +548,14 @@ def check():
             return 1
     if len(exp) != len(act):
         print("  Different lengths: expected %d lines, actual %d lines" % (len(exp), len(act)))
-        return 1
-    return 0
+    return 1
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "gen":
         program = generate(int(sys.argv[2]))
-        trace, state = run(program, int(sys.argv[3]))
         open("program.hex", "w").write("\n".join("%08x" % i for i in program) + "\n")
-        open("expected.txt", "w").write("\n".join(trace + state) + "\n")
-        open("hazards.txt", "a").write(" ".join(map(str, count_hazards(trace))) + "\n")
-        print(len(trace))
     elif sys.argv[1] == "hazards":
         print_hazards()
     else:
-        sys.exit(check())
+        sys.exit(check(int(sys.argv[2])))
