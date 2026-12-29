@@ -1,15 +1,15 @@
-# RV32I CPU
+# RV32IM CPU
 
 A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan is
 to grow it into a small SoC with an AHB-Lite and APB bus.
 
 **Status: Stage 2 is finished, Stage 3 has started.** The CPU is a five-stage pipeline. It
-runs all 37 main RV32I instructions, plus `fence`, the six CSR instructions and the four
-multiply instructions. ALU results are forwarded, so an instruction waits only for a value
-that is just being loaded, or for a slow memory. Illegal instructions, misaligned
-addresses, `ecall` and `ebreak` cause a trap, and `mret` returns from it. There are three
-interrupt inputs, and `wfi` waits for them. For the finished single-cycle CPU, use
-`git checkout stage1`.
+runs all 37 main RV32I instructions, plus `fence`, the six CSR instructions and the eight
+instructions of the M extension (multiply and divide). ALU results are forwarded, so an
+instruction waits only for a value that is just being loaded, or for a slow memory.
+Illegal instructions, misaligned addresses, `ecall` and `ebreak` cause a trap, and `mret`
+returns from it. There are three interrupt inputs, and `wfi` waits for them. For the
+finished single-cycle CPU, use `git checkout stage1`.
 
 ## Start
 
@@ -53,7 +53,7 @@ next run replaces them, and git keeps the old versions. Waveforms go to `build/`
     tb/testbench.sv   Self-checking testbench, works with any program
     tb/unit/          Small testbenches for the register file and the ALU
     programs/         Test programs: .s is the source, .hex is generated from it
-    random_test/      Random program generator and Python model of RV32I
+    random_test/      Random program generator and Python model of RV32IM
     official_tests/   Official RISC-V tests, with the start code for this CPU
     tools/make_hex.py Assembly to commented hex
     eda_playground/   design.sv and the waveform signals for edaplayground.com
@@ -68,7 +68,8 @@ Up to five instructions are in progress at once, one in each stage:
     Fetch      PC -> rv32_imem
     Decode     rv32_instruction_decoder, rv32_regfile (read), rv32_imm_gen, rv32_hazard_unit,
                rv32_forward_unit
-    Execute    rv32_alu, rv32_multiplier, rv32_csr, rv32_branch_unit, rv32_trap_unit
+    Execute    rv32_alu, rv32_multiplier, rv32_divider, rv32_csr, rv32_branch_unit,
+               rv32_trap_unit
     Memory     rv32_dmem
     Write-back write-back mux -> rv32_regfile (write)
 
@@ -92,8 +93,12 @@ Up to five instructions are in progress at once, one in each stage:
 - **Execute can wait:** `wfi` stays in execute until there is an interrupt. The older
   instructions finish.
 - **Multiply:** a multiplication stays in execute for 3 cycles: store both numbers, multiply,
-  pass the result on. An interrupt does not wait for that. It stops the multiplication, which
-  starts again after the trap handler.
+  pass the result on.
+- **Divide:** a division stays in execute for 34 cycles and calculates one bit per cycle, like
+  long division on paper. Division by 0 causes no trap: the quotient is all ones, and the
+  remainder is the dividend.
+- An interrupt does not wait for a multiplication or a division. It stops them, and they start
+  again after the trap handler.
 - **CSRs:** the special registers are read and written in execute. The old value goes to rd
   and is forwarded like an ALU result.
 - In the code, a signal name starts with its stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`.
@@ -105,6 +110,7 @@ Up to five instructions are in progress at once, one in each stage:
 | `rv32_regfile` | Registers x0 to x31 |
 | `rv32_alu` | Ten operations; also calculates addresses and jump targets |
 | `rv32_multiplier` | Multiplies two 32-bit numbers in 3 cycles |
+| `rv32_divider` | Divides two 32-bit numbers in 34 cycles |
 | `rv32_imm_gen` | Builds the 32-bit constant from the instruction |
 | `rv32_instruction_decoder` | Sets every control signal |
 | `rv32_branch_unit` | Decides whether to jump |
@@ -135,8 +141,8 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   instructions. With slow memories: 995 cycles
 - `csr_test.hex`: 129 instructions in 167 cycles, 7,690 checks, 0 errors
 - `trap_test.hex`: 397 instructions in 571 cycles, 23,441 checks, 0 errors. 38 traps
-- Random test: 1,000 programs, 861,930 instructions, no differences, with fast and with slow
-  memories. Every second program gets random interrupts, about 18,000 in total. The
+- Random test: 1,000 programs, 987,082 instructions, no differences, with fast and with slow
+  memories. Every second program gets random interrupts, about 31,000 in total. The
   programs often use a result directly after it was calculated or loaded, because that is
   where a pipeline can go wrong. `logs/random.log` counts these cases and the traps
 - Official RISC-V tests: all 41 RV32I tests pass, with fast and with slow memories. Two
@@ -153,6 +159,11 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   eight special numbers, and 30 interrupts, 12 of them during a multiplication
 - 25 harmful bugs were planted in the multiplier and its connections. The random test found
   all of them, `mul_test.hex` 23
+- `div_test.hex`: 1,510 instructions in 17,076 cycles, 640,004 checks, 0 errors. All signs,
+  division by 0, all pairs of eight special numbers, and an interrupt in every cycle of a
+  division
+- 25 harmful bugs were planted in the divider and its connections. The random test found all
+  of them, `div_test.hex` 22
 - 34 bugs were planted in the traps. `trap_test.hex` and the random test each found 33 of
   them, and together all
 - 27 bugs were planted in the CSRs and in the waiting for registers. `csr_test.hex` and the
@@ -161,17 +172,16 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   found all of them, `full_test.hex` with slow memories 15, but with fast memories only 1
 - In 102 random programs, the number of cycles was exactly as calculated (Stage 2, fast
   memories)
-- Speed: 59.8 to 66.4 MHz on a Lattice ECP5 FPGA with both memories (twelve runs of
-  nextpnr, 63.0 on average). Without the multiplier the average was 64.9. The single-cycle
-  CPU reached 27.6 MHz
-- Size: 4,173 LUTs, 1,862 flops, 4 hardware multipliers, and 6 block RAMs for both memories.
+- Speed: 60.5 to 65.7 MHz on a Lattice ECP5 FPGA with both memories (twelve runs of
+  nextpnr, 63.1 on average). The single-cycle CPU reached 27.6 MHz
+- Size: 4,678 LUTs, 1,969 flops, 4 hardware multipliers, and 6 block RAMs for both memories.
   No latches
 
 Not tested yet: real hardware.
 
 ## Known limits
 
-- The divide instructions are still illegal. `misa` does not show M until they work
+- The official tests for multiply and divide are not used yet
 - An interrupt input must be synchronous to the clock and stay 1 until the trap handler has
   dealt with it
 - Misaligned loads and stores are not done by the hardware. They cause a trap
@@ -222,7 +232,7 @@ them. To see slow memories, remove the `//` in front of `` `define RV32_RANDOM_W
 | --- | --- |
 | 1. Single-cycle CPU | **Done** |
 | 2. Five-stage pipeline | **Done.** Forwarding, stalls, flushes, memories with `ready` |
-| 3. Traps and M | **Started.** CSRs, exceptions, interrupts and multiply are done. Next: divide, official tests |
+| 3. Traps and M | **Started.** CSRs, exceptions, interrupts, multiply and divide are done. Next: official tests |
 | 4. SoC | AHB-Lite bus, AHB-to-APB bridge, APB peripherals |
 | 5. Finish | Full verification and FPGA |
 

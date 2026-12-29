@@ -1,11 +1,11 @@
 WARNING: rtl/standard_macros.sv:118: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 VCD info: dumpfile dump.vcd opened for output.
-WARNING: tb/testbench.sv:730: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+WARNING: tb/testbench.sv:750: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 
 cycle  pc        instr     label   assembly                      check expected result
 -- 1. Values after reset
     5  00000000  300020f3          csrrs x1, mstatus, x0         ok    x1 = 6144 
-    6  00000004  30102173          csrrs x2, misa, x0            ok    x2 = 1073742080 
+    6  00000004  30102173          csrrs x2, misa, x0            ok    x2 = 1073746176 
     7  00000008  304021f3          csrrs x3, mie, x0             ok    x3 = 0 
     8  0000000c  30502273          csrrs x4, mtvec, x0           ok    x4 = 0 
     9  00000010  340022f3          csrrs x5, mscratch, x0        ok    x5 = 0 
@@ -40,7 +40,7 @@ cycle  pc        instr     label   assembly                      check expected 
    35  00000078  30009073          csrrw x0, mstatus, x1         ok    CSR 300 = ffffffff 
    36  0000007c  30002173          csrrs x2, mstatus, x0         ok    x2 = 6280 
    37  00000080  30101073          csrrw x0, misa, x0            ok    CSR 301 = 00000000 
-   38  00000084  301021f3          csrrs x3, misa, x0            ok    x3 = 1073742080 
+   38  00000084  301021f3          csrrs x3, misa, x0            ok    x3 = 1073746176 
    39  00000088  30409073          csrrw x0, mie, x1             ok    CSR 304 = ffffffff 
    40  0000008c  30402273          csrrs x4, mie, x0             ok    x4 = 2184 
    41  00000090  30509073          csrrw x0, mtvec, x1           ok    CSR 305 = ffffffff 
@@ -152,8 +152,8 @@ x11 = 1
 x12 = 6280
 x13 = 6272
 x28 = 416
-Coverage: 9 of 41 instructions used, plus 0 fence, 89 CSR, 7 traps and 0 interrupts
-  Not used, so not tested: bne    blt    bge    bltu   bgeu   sll    slt    xor    srl    sra    or     and    mul    mulh   mulhsu mulhu  slti   xori   ori    andi   slli   srli   srai   lui    auipc  jalr   lb     lh     lbu    lhu    sb     sh    
+Coverage: 9 of 45 instructions used, plus 0 fence, 89 CSR, 7 traps and 0 interrupts
+  Not used, so not tested: bne    blt    bge    bltu   bgeu   sll    slt    xor    srl    sra    or     and    mul    mulh   mulhsu mulhu  div    divu   rem    remu   slti   xori   ori    andi   slli   srli   srai   lui    auipc  jalr   lb     lh     lbu    lhu    sb     sh    
   beq    taken 0, not taken 1  <-- only one direction tested
 TEST PASSED: 129 instructions in 167 cycles, 7867 checks, 0 errors
-tb/testbench.sv:869: $finish called at 1680000 (1ps)
+tb/testbench.sv:889: $finish called at 1680000 (1ps)

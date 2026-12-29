@@ -40,7 +40,7 @@
 `timescale 1ns/1ps
 module testbench;
 
-  localparam MAX_CYCLES = 20000; // Stop a program that never ends
+  localparam MAX_CYCLES = 40000; // Stop a program that never ends
   localparam MAX_WAIT   = 100;   // Stop if no instruction finishes for this many cycles
   localparam MAX_PRINT  = 500;   // Print only this many instructions
   localparam MCYCLE_TOL = 12;    // mcycle is read before the instruction finishes. It may be
@@ -171,7 +171,7 @@ module testbench;
   function [31:0] csr_value(input logic [11:0] adr);
     case (adr)
       12'h300:   csr_value = (m_csr[adr] & 32'h0000_0088) | 32'h0000_1800; // mstatus: MPP is always 3
-      12'h301:   csr_value = 32'h4000_0100;                                // misa: RV32I
+      12'h301:   csr_value = 32'h4000_1100;                                // misa: RV32IM
       12'h304:   csr_value = m_csr[adr] & 32'h0000_0888;                   // mie
       12'h305:   csr_value = m_csr[adr] & 32'hFFFF_FFFC;                   // mtvec: direct mode only
       12'h341:   csr_value = m_csr[adr] & 32'hFFFF_FFFC;                   // mepc
@@ -204,6 +204,8 @@ module testbench;
     logic        [63:0] ua64;   // rs1 with 64 bits, unsigned
     logic        [63:0] ub64;
     logic        [63:0] product;
+    logic signed [31:0] quotient;
+    logic signed [31:0] remainder;
     begin
       w      = m_prog[m_pc[11:2]];
       a      = m_x[w[19:15]];
@@ -264,6 +266,24 @@ module testbench;
         32'b0000001_?????_?????_001_?????_0110011: begin e_name = "mulh";   e_reg_write = 1; product = sa64 * sb64; e_rd_value = product[63:32]; end
         32'b0000001_?????_?????_010_?????_0110011: begin e_name = "mulhsu"; e_reg_write = 1; product = sa64 * ub64; e_rd_value = product[63:32]; end
         32'b0000001_?????_?????_011_?????_0110011: begin e_name = "mulhu";  e_reg_write = 1; product = ua64 * ub64; e_rd_value = product[63:32]; end
+
+        // Divide. Two results are fixed by the spec: division by 0, and -2^31 / -1
+        32'b0000001_?????_?????_100_?????_0110011: begin
+          e_name = "div";  e_reg_write = 1;
+          if (b == 32'd0)                                          quotient = -1;
+          else if (a == 32'h8000_0000 && b == 32'hFFFF_FFFF)       quotient = a;
+          else                                                     quotient = sa / sb;
+          e_rd_value = quotient;
+        end
+        32'b0000001_?????_?????_110_?????_0110011: begin
+          e_name = "rem";  e_reg_write = 1;
+          if (b == 32'd0)                                          remainder = a;
+          else if (a == 32'h8000_0000 && b == 32'hFFFF_FFFF)       remainder = 0;
+          else                                                     remainder = sa % sb;
+          e_rd_value = remainder;
+        end
+        32'b0000001_?????_?????_101_?????_0110011: begin e_name = "divu"; e_reg_write = 1; e_rd_value = (b == 0) ? 32'hFFFF_FFFF : a / b; end
+        32'b0000001_?????_?????_111_?????_0110011: begin e_name = "remu"; e_reg_write = 1; e_rd_value = (b == 0) ? a : a % b;             end
 
         // Immediate arithmetic
         32'b????????????_?????_000_?????_0010011:  begin e_name = "addi";  e_reg_write = 1; e_rd_value = a + imm_i;       end
@@ -637,7 +657,7 @@ module testbench;
   // --------------------------------------------------------------------------
   // Coverage: which instructions did the program use?
   // --------------------------------------------------------------------------
-  localparam NUM_NAMES = 41;
+  localparam NUM_NAMES = 45;
 
   integer used     [0:NUM_NAMES-1]; // How many times each instruction ran
   integer taken    [0:NUM_NAMES-1]; // Branches only
@@ -647,11 +667,11 @@ module testbench;
   integer n_irq;
   integer cpu_traps;  // Cycles with trap = 1, the output of rv32_top
 
-  // The 41 instructions, 6 letters each, with branches as numbers 0 to 5
+  // The 45 instructions, 6 letters each, with branches as numbers 0 to 5
   localparam [8*6*NUM_NAMES-1:0] NAMES = {
     "beq   ", "bne   ", "blt   ", "bge   ", "bltu  ", "bgeu  ",
     "add   ", "sub   ", "sll   ", "slt   ", "sltu  ", "xor   ", "srl   ", "sra   ", "or    ", "and   ",
-    "mul   ", "mulh  ", "mulhsu", "mulhu ",
+    "mul   ", "mulh  ", "mulhsu", "mulhu ", "div   ", "divu  ", "rem   ", "remu  ",
     "addi  ", "slti  ", "sltiu ", "xori  ", "ori   ", "andi  ", "slli  ", "srli  ", "srai  ",
     "lui   ", "auipc ", "jal   ", "jalr  ",
     "lb    ", "lh    ", "lw    ", "lbu   ", "lhu   ", "sb    ", "sh    ", "sw    "};

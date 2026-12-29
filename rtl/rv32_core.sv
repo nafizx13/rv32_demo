@@ -4,10 +4,10 @@
 // Instantiates: dff, mux, rv32_if_id_reg, rv32_id_ex_reg, rv32_ex_mem_reg,
 //               rv32_mem_wb_reg, rv32_hazard_unit, rv32_forward_unit,
 //               rv32_instruction_decoder, rv32_regfile, rv32_imm_gen, rv32_alu,
-//               rv32_multiplier, rv32_branch_unit, rv32_trap_unit, rv32_csr,
+//               rv32_multiplier, rv32_divider, rv32_branch_unit, rv32_trap_unit, rv32_csr,
 //               rv32_retire_pipe (simulation only)
 // Description :
-//   Five-stage RV32I pipeline: fetch, decode, execute, memory, write-back. Up to
+//   Five-stage RV32IM pipeline: fetch, decode, execute, memory, write-back. Up to
 //   five instructions are in progress at once, one in each stage. The name of a
 //   signal starts with its stage: if_, id_, ex_, mem_, wb_.
 //   - Results go from memory and write-back directly to execute (forwarding)
@@ -20,8 +20,8 @@
 //   An instruction that can't be executed causes a trap: it changes nothing, the
 //   reason is saved in the CSRs, and the CPU goes on at the trap handler (mtvec).
 //   An interrupt does the same to the instruction that is in execute at that moment.
-//   wfi waits in execute until there is an interrupt, and a multiplication for two
-//   cycles.
+//   wfi waits in execute until there is an interrupt, a multiplication for two
+//   cycles, and a division for 33.
 //   The retire_ outputs exist only when RV32_RETIRE_PORT is defined. They report
 //   every finished instruction to the testbenches.
 //------------------------------------------------------------------------------
@@ -161,6 +161,7 @@ module rv32_core
   logic        id_jump;
   logic        id_csr;
   logic        id_mul;
+  logic        id_div;
   logic        id_ecall;
   logic        id_ebreak;
   logic        id_mret;
@@ -203,6 +204,7 @@ module rv32_core
     .jump      ( id_jump           ),
     .csr       ( id_csr            ),
     .mul       ( id_mul            ),
+    .div       ( id_div            ),
     .ecall     ( id_ecall          ),
     .ebreak    ( id_ebreak         ),
     .mret      ( id_mret           ),
@@ -253,6 +255,7 @@ module rv32_core
   logic        ex_jump;
   logic        ex_csr;
   logic        ex_mul;
+  logic        ex_div;
   logic        ex_ecall;
   logic        ex_ebreak;
   logic        ex_mret;
@@ -328,6 +331,7 @@ module rv32_core
     .id_jump      ( id_jump           ),
     .id_csr       ( id_csr            ),
     .id_mul       ( id_mul            ),
+    .id_div       ( id_div            ),
     .id_ecall     ( id_ecall          ),
     .id_ebreak    ( id_ebreak         ),
     .id_mret      ( id_mret           ),
@@ -354,6 +358,7 @@ module rv32_core
     .ex_jump      ( ex_jump           ),
     .ex_csr       ( ex_csr            ),
     .ex_mul       ( ex_mul            ),
+    .ex_div       ( ex_div            ),
     .ex_ecall     ( ex_ecall          ),
     .ex_ebreak    ( ex_ebreak         ),
     .ex_mret      ( ex_mret           ),
@@ -511,11 +516,13 @@ module rv32_core
   // Only while the pipeline moves. Otherwise a trap would be seen several times.
   assign trap = ex_trap & pipe_en;
 
-  // Logic 10: Execute, multiply
-  // A multiplication needs three cycles, so the instruction waits in execute for two.
-  // The multiplier also works while a memory is not ready.
+  // Logic 10: Execute, multiply and divide
+  // A multiplication needs 3 cycles and a division 34. The instruction waits in execute
+  // until the last one. Both units also work while a memory is not ready.
   logic        ex_mul_done;
   logic [31:0] ex_mul_result;
+  logic        ex_div_done;
+  logic [31:0] ex_div_result;
 
   rv32_multiplier u_multiplier (
     .clk       ( clk                 ),
@@ -529,29 +536,43 @@ module rv32_core
     .result    ( ex_mul_result[31:0] )
   );
 
+  rv32_divider u_divider (
+    .clk       ( clk                 ),
+    .rst_n     ( rst_n               ),
+    .div       ( ex_div              ),
+    .leave     ( ex_en               ),
+    .funct3    ( ex_funct3[2:0]      ),
+    .rs1_value ( ex_rs1_value[31:0]  ),
+    .rs2_value ( ex_rs2_value[31:0]  ),
+    .done      ( ex_div_done         ),
+    .result    ( ex_div_result[31:0] )
+  );
+
   // Logic 11: Execute, CSRs and the result
   // The CSR address is in the immediate, and the constant of csrrwi, csrrsi and
   // csrrci is in the rs1 field. So a CSR instruction needs no new data signals.
-  // The old value of the CSR or the product takes the place of the ALU result. From here
-  // on it is treated like one, so it is also forwarded. mem_alu_result and wb_alu_result
-  // hold any of the three.
+  // The old value of the CSR, the product or the result of a division takes the place of
+  // the ALU result. From here on it is treated like one, so it is also forwarded.
+  // mem_alu_result and wb_alu_result hold any of the four.
   // wfi waits until an interrupt is waiting that is enabled in mie. mstatus.MIE does not
   // matter for that, as RISC-V requires.
-  // A multiplication waits until it is done. An interrupt does not wait for it, but
-  // replaces it. It has changed nothing yet, so it can start again later.
+  // Multiply and divide wait until they are done. An interrupt does not wait for
+  // them, but replaces them. They have changed nothing yet, so they can start again later.
   logic             irq_waiting;
   logic             mem_bubble;    // Nothing goes to memory: a trap, or execute waits
   logic             ex_done;       // An instruction leaves execute without a trap
   logic [31:0]      ex_csr_data;   // Old value of the CSR
   logic             wfi_wait;
   logic             mul_wait;
+  logic             div_wait;
   logic [1:0]       result_sel;
   logic [3:0][31:0] result_mux_in;
   logic [31:0]      ex_result;
 
   assign wfi_wait   = ex_wfi & ~irq_waiting;
   assign mul_wait   = ex_mul & ~ex_mul_done & ~ex_irq;
-  assign ex_wait    = wfi_wait | mul_wait;
+  assign div_wait   = ex_div & ~ex_div_done & ~ex_irq;
+  assign ex_wait    = wfi_wait | mul_wait | div_wait;
   assign mem_bubble = ex_trap | ex_wait;
   assign ex_done    = ex_valid & ~mem_bubble & pipe_en;
 
@@ -585,8 +606,9 @@ module rv32_core
   assign result_mux_in[0][31:0] = ex_alu_result[31:0];
   assign result_mux_in[1][31:0] = ex_csr_data[31:0];
   assign result_mux_in[2][31:0] = ex_mul_result[31:0];
-  assign result_mux_in[3][31:0] = 32'd0; // Not used
-  assign result_sel[1:0]        = {ex_mul, ex_csr};
+  assign result_mux_in[3][31:0] = ex_div_result[31:0];
+  assign result_sel[1]          = ex_mul | ex_div;
+  assign result_sel[0]          = ex_csr | ex_div;
 
   mux # (
     .DATA_WIDTH ( 32 ),

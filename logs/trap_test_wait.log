@@ -1,6 +1,6 @@
 WARNING: rtl/standard_macros.sv:118: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 VCD info: dumpfile dump.vcd opened for output.
-WARNING: tb/testbench.sv:730: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+WARNING: tb/testbench.sv:750: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 
 cycle  pc        instr     label   assembly                      check expected result
 -- 1. The trap handler, and its address in mtvec
@@ -508,9 +508,9 @@ x22 = 428
 x23 = 6144
 x24 = 37
 x25 = 432
-Coverage: 16 of 41 instructions used, plus 0 fence, 198 CSR, 38 traps and 0 interrupts
-  Not used, so not tested: blt    bge    bltu   bgeu   add    sll    slt    sltu   xor    srl    sra    or     and    mul    mulh   mulhsu mulhu  slti   sltiu  xori   ori    andi   slli   srli   srai  
+Coverage: 16 of 45 instructions used, plus 0 fence, 198 CSR, 38 traps and 0 interrupts
+  Not used, so not tested: blt    bge    bltu   bgeu   add    sll    slt    sltu   xor    srl    sra    or     and    mul    mulh   mulhsu mulhu  div    divu   rem    remu   slti   sltiu  xori   ori    andi   slli   srli   srai  
   beq    taken 2, not taken 1
   bne    taken 0, not taken 1  <-- only one direction tested
 TEST PASSED: 397 instructions in 1022 cycles, 40737 checks, 0 errors
-tb/testbench.sv:869: $finish called at 10230000 (1ps)
+tb/testbench.sv:889: $finish called at 10230000 (1ps)

@@ -3,7 +3,7 @@
 // Type        : Combinational
 // Instantiates: None
 // Description :
-//   Turns an instruction into the control signals for the datapath,
+//   Turns an RV32IM instruction into the control signals for the datapath,
 //   in six parts:
 //     Logic 1: Control table, one row per instruction group
 //     Logic 2: ALU operation
@@ -11,7 +11,6 @@
 //     Logic 4: Legal instruction check
 //     Logic 5: Outputs, an illegal instruction must not change anything
 //     Logic 6: Which source registers are used
-//   The divide instructions of the M extension are not added yet and decode as illegal.
 //------------------------------------------------------------------------------
 module rv32_instruction_decoder
   import rv32_pkg::*;
@@ -34,6 +33,7 @@ module rv32_instruction_decoder
   output logic       jump,      // Always jump
   output logic       csr,       // Read and write a CSR
   output logic       mul,       // Multiply
+  output logic       div,       // Divide
   output logic       ecall,     // ecall
   output logic       ebreak,    // ebreak
   output logic       mret,      // Return from the trap handler
@@ -60,8 +60,9 @@ module rv32_instruction_decoder
   //   [0]     csr        1: read and write a CSR
   //
   // CSR instructions: the immediate is the CSR address. The ALU result is not used.
-  // Multiply instructions have the opcode OPC_OP too. They use the same row, because they
-  // also read rs1 and rs2 and write rd. Only their result comes from the multiplier.
+  // Multiply and divide instructions have the opcode OPC_OP too. They use the same row,
+  // because they also read rs1 and rs2 and write rd. Only their result comes from the
+  // multiplier or the divider.
   logic [13:0] ctrl;
   logic        reg_write_int;
   logic        mem_read_int;
@@ -159,6 +160,7 @@ module rv32_instruction_decoder
   logic f7_muldiv;    // funct7 = 0000001: multiply and divide
   logic ok_op;
   logic ok_mul;       // mul, mulh, mulhsu, mulhu: funct3 = 0 to 3
+  logic ok_div;       // div, divu, rem, remu: funct3 = 4 to 7
   logic ok_op_imm;
   logic ok_load;
   logic ok_store;
@@ -180,6 +182,7 @@ module rv32_instruction_decoder
 
   assign ok_op     = is_op & (f7_base | (f7_alt & (f3_add_sub | f3_sr)));
   assign ok_mul    = is_op & f7_muldiv & ~funct3[2];
+  assign ok_div    = is_op & f7_muldiv & funct3[2];
   assign ok_op_imm = is_op_imm & ((~f3_sll & ~f3_sr) | f7_base | (f7_alt & f3_sr));
   assign ok_load   = (opcode[6:0] == OPC_LOAD)   & (funct3[2:0] != 3'b011) & (funct3[2:1] != 2'b11);
   assign ok_store  = (opcode[6:0] == OPC_STORE)  & (funct3[2:0] <= 3'b010);
@@ -197,7 +200,7 @@ module rv32_instruction_decoder
 
   assign ok_other  = (opcode[6:0] == OPC_JAL) | (opcode[6:0] == OPC_LUI) | (opcode[6:0] == OPC_AUIPC);
 
-  assign legal = ok_op | ok_mul | ok_op_imm | ok_load | ok_store | ok_branch | ok_jalr | ok_fence | ok_csr
+  assign legal = ok_op | ok_mul | ok_div | ok_op_imm | ok_load | ok_store | ok_branch | ok_jalr | ok_fence | ok_csr
                | ok_ecall | ok_ebreak | ok_mret | ok_wfi | ok_other;
 
   // Logic 5: Outputs
@@ -211,6 +214,7 @@ module rv32_instruction_decoder
   assign jump      = legal & jump_int;
   assign csr       = legal & csr_int & ~system_fixed;
   assign mul       = ok_mul;
+  assign div       = ok_div;
   assign ecall     = ok_ecall;
   assign ebreak    = ok_ebreak;
   assign mret      = ok_mret;

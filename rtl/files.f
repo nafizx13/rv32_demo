@@ -3,6 +3,7 @@ standard_macros.sv
 rv32_regfile.sv
 rv32_alu.sv
 rv32_multiplier.sv
+rv32_divider.sv
 rv32_imm_gen.sv
 rv32_instruction_decoder.sv
 rv32_branch_unit.sv

@@ -1,12 +1,12 @@
-# RV32I CPU project
+# RV32IM CPU project
 
-Five-stage RV32I pipeline in SystemVerilog, written by an RTL engineer who is learning
+Five-stage RV32IM pipeline in SystemVerilog, written by an RTL engineer who is learning
 CPU design by building one. Stages 1 and 2 are finished. See README.md for the module list,
 commands, limits and roadmap.
 
 ## Commands
 
-- `make all`: lint, unit tests, six programs, 100 random programs and the official tests,
+- `make all`: lint, unit tests, seven programs, 100 random programs and the official tests,
   with fast and with slow memories. Run it after every
   RTL change. It must end with `ALL PASSED`
 - `make lint`, `make test HEX=...`, `make unit`, `make random SEEDS=N`. `WAIT=1` makes the
@@ -99,7 +99,7 @@ commands, limits and roadmap.
 
 ## Tests
 
-- `tb/testbench.sv` has its own model of RV32I and reads `program.hex`. A new program
+- `tb/testbench.sv` has its own model of RV32IM and reads `program.hex`. A new program
   needs no testbench change, but must end with a jump to itself
 - No model can know in which cycle the CPU takes an interrupt. `retire_irq` reports it, and
   both models check that it was allowed, and that no interrupt is ignored for 12 cycles
@@ -135,7 +135,7 @@ commands, limits and roadmap.
 
 - Build order: 1. official RV32I tests (done), 2. CSRs (done), 3. exceptions and `mret` (done),
   4. interrupts and `wfi` (done), 5. multiply (done),
-  6. divide, 7. official tests for M and machine mode
+  6. divide (done), 7. official tests for M and machine mode
 - Only machine mode
 - CSRs are read and written in execute. The old value replaces the ALU result before EX/MEM,
   so forwarding needs no change. The CSR address is the immediate, and the constant of
@@ -151,7 +151,7 @@ commands, limits and roadmap.
   empty, it waits for the next instruction, because `mepc` needs its address. `wfi` is never
   replaced, so the program goes on behind it
 - `ex_wait` = 1: execute keeps its instruction, bubbles go to memory, and the older
-  instructions finish. `wfi` and multiply use it, and divide will too
+  instructions finish. `wfi`, multiply and divide use it
 - `fetch_en` does not depend on `ex_redirect`, which is known late in the cycle. The PC is
   always enabled when execute moves, and during a stall its mux gives the old PC
 - Decode decides where execute gets rs1 and rs2 from (`rv32_forward_unit`), and the answer goes
@@ -166,6 +166,8 @@ commands, limits and roadmap.
 - `rv32_multiplier` stores both numbers in its first cycle, because forwarded values are gone
   after it. One signed 33 x 33 multiplication is enough for all four instructions
 - An interrupt replaces a multiplication at once instead of waiting for it. Nothing has changed
-  yet, so it can start again. Divide will do the same
-- The product goes through `u_result_mux` like a CSR value, so forwarding needs no change
-- `misa` shows M only when divide works too
+  yet, so it can start again. The same for a division
+- Product, quotient and remainder go through `u_result_mux` like a CSR value, so forwarding
+  needs no change
+- `rv32_divider` calculates one bit per cycle with positive numbers and puts the sign back at
+  the end. 34 cycles for every division, also for easy ones, so it stays simple

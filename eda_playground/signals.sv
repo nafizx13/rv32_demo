@@ -23,8 +23,10 @@ $dumpvars(0, dut.u_core.ex_trap);
 // Results
 $dumpvars(0, dut.u_core.ex_alu_result);
 $dumpvars(0, dut.u_core.ex_mul);
+$dumpvars(0, dut.u_core.ex_div);
 $dumpvars(0, dut.u_core.ex_wait);
 $dumpvars(0, dut.u_core.ex_mul_result);
+$dumpvars(0, dut.u_core.ex_div_result);
 $dumpvars(0, dut.u_core.ex_result);
 $dumpvars(0, dut.u_core.dmem_write);
 $dumpvars(0, dut.u_core.wb_reg_write);

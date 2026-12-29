@@ -60,7 +60,7 @@ MCYCLE, MCYCLEH, MINSTRET, MINSTRETH = 0xB00, 0xB80, 0xB02, 0xB82
 
 # Machine mode CSRs: address -> (bits that can be written, bits that are always 1)
 CSRS = {0x300: (0x00000088, 0x00001800),     # mstatus: MPIE and MIE, MPP is always 3
-        0x301: (0, 0x40000100),              # misa: RV32I
+        0x301: (0, 0x40001100),              # misa: RV32IM
         0x304: (0x00000888, 0),              # mie: external, timer, software
         0x305: (0xFFFFFFFC, 0),              # mtvec: direct mode only
         0x310: (0, 0),                       # mstatush
@@ -176,7 +176,8 @@ def generate(seed):
     exception = [csr_op(2, reg, adr, 0) for reg, adr in
                  rnd.sample([(26, MCAUSE), (27, MTVAL), (28, MSTATUS), (29, MEPC)], rnd.randrange(5))]
     exception += [csr_op(2, TMP, MEPC, 0), addi(TMP, TMP, 4), csr_op(1, 0, MEPC, TMP), enc_j(0, 8)]
-    interrupt = [enc_s(2, BASE, TMP, 1020)]
+    # Multiply or divide here too: an interrupt may have stopped another one in the middle
+    interrupt = [enc_r(1, rnd.randrange(8), TMP, TMP, BASE)] * rnd.randrange(2) + [enc_s(2, BASE, TMP, 1020)]
     handler = [csr_op(1, TMP, MSCRATCH, TMP),            # Keep x30 in mscratch
                csr_op(2, TMP, MCAUSE, 0), enc_b(4, TMP, 0, 4 + 4 * len(exception))]  # Negative: interrupt
     handler += exception + interrupt + [csr_op(1, TMP, MSCRATCH, TMP), MRET]
@@ -190,7 +191,7 @@ def generate(seed):
 
     size = sum(map(len, blocks))
     while size < NUM_INSTR:
-        kind = rnd.choice(["op", "op", "op", "mul", "mul", "mul", "opi", "opi", "load", "load", "load", "store",
+        kind = rnd.choice(["op", "op", "op", "mul", "mul", "mul", "div", "div", "opi", "opi", "load", "load", "load", "store",
                            "store", "branch", "branch", "jal", "jalr", "upper", "loop", "other",
                            "pointer", "pointer", "csr", "csr", "mret", "mtvec", "other", "after"]
                           + ["enable", "enable", "wfi"] * irq)
@@ -202,13 +203,19 @@ def generate(seed):
             f7 = rnd.choice([0, 0x20]) if f3 in (0, 5) else 0
             rs1, rs2 = reg(), reg()          # Before dst(), which changes recent
             blk = [enc_r(f7, f3, dst(), rs1, rs2)]
-        elif kind == "mul":                  # Sometimes with one of the numbers at a limit
+        elif kind in ("mul", "div"):         # Sometimes with one of the numbers at a limit
             blk, rs1, rs2 = [], reg(), reg()
             if rnd.random() < 0.3:
                 rs2 = rnd.randrange(1, 30)
                 blk = [rnd.choice([enc_u(0x37, rs2, 0x80000), addi(rs2, 0, rnd.choice([-1, 0, 1]))])]
                 rs1, rs2 = rnd.choice([(rs1, rs2), (rs2, rs1), (rs2, rs2)])
-            blk.append(enc_r(1, rnd.randrange(4), dst(), rs1, rs2))
+            elif kind == "div" and rnd.random() < 0.1:   # -2^31 / -1
+                rs1, rs2 = rnd.sample(range(1, 30), 2)
+                blk = [enc_u(0x37, rs1, 0x80000), addi(rs2, 0, -1)]
+            elif kind == "div" and rnd.random() < 0.6:   # A small divisor, or the quotient is mostly 0 or 1
+                rs2 = rnd.randrange(1, 30)
+                blk = [addi(rs2, 0, rnd.choice([rnd.getrandbits(12), rnd.randrange(-16, 16)]))]
+            blk.append(enc_r(1, rnd.randrange(4) + 4 * (kind == "div"), dst(), rs1, rs2))
         elif kind == "opi":
             f3, imm = rnd.randrange(8), rnd.getrandbits(12)
             if f3 == 1:
@@ -281,7 +288,7 @@ def generate(seed):
             blk = [csr_op(7, 0, MSTATUS, 8), enc_u(0x17, TMP, 0), addi(TMP, TMP, 20), csr_op(1, 0, MEPC, TMP), MRET,
                    rnd.choice([addi(dst(), 0, 1), enc_s(2, BASE, reg(), 0), csr_op(5, 0, MSCRATCH, 1)])]
         elif kind == "after":                # Thrown away after a jump, so it must do nothing
-            blk = [("jal", dst(), 1, 0), rnd.choice([MRET, enc_r(1, 0, dst(), reg(), reg()), ECALL, EBREAK, 0, csr_op(1, dst(), MSCRATCH, reg()),
+            blk = [("jal", dst(), 1, 0), rnd.choice([MRET, enc_r(1, rnd.randrange(8), dst(), reg(), reg()), ECALL, EBREAK, 0, csr_op(1, dst(), MSCRATCH, reg()),
                                                      csr_op(5, 0, MEPC, 4), enc_s(2, BASE, reg(), 0)])]
         elif kind == "mtvec":                # Any value, and back to the handler at once
             rd = rnd.randrange(1, 30)
@@ -296,7 +303,7 @@ def generate(seed):
                    csr_op(rnd.choice([6, 7]), 0, MSTATUS, 8), WFI]
         else:                                # fence, ecall, ebreak or an illegal instruction
             blk = [rnd.choice([0x0000000F, 0x0000100F, ECALL, EBREAK, ECALL, EBREAK, 0x105000F3, 0x000000F3, 0x00108073,
-                               0x0220C133, 0x00000000, 0xFFFFFFFF, 0x00003003, 0x00002063,
+                               0x00000000, 0xFFFFFFFF, 0x00003003, 0x00002063,
                                enc_r(rnd.choice([2, 3, 5, 9, 17, 33, 65]), rnd.randrange(8), 1, 2, 3)])]  # Wrong funct7
         blocks.append(blk)
         size += len(blk)
@@ -344,6 +351,17 @@ def multiply(f3, a, b):
     if f3 == 1: return signed(a) * signed(b) >> 32 & MASK
     if f3 == 2: return signed(a) * b >> 32 & MASK
     return a * b >> 32
+
+def divide(f3, a, b):
+    """div, divu, rem, remu. Python rounds down, but RISC-V rounds towards 0."""
+    if f3 in (4, 6):
+        a, b = signed(a), signed(b)
+    if b == 0:                               # No trap, but fixed results
+        return MASK if f3 < 6 else a & MASK
+    quotient = abs(a) // abs(b)
+    if (a < 0) != (b < 0):
+        quotient = -quotient
+    return (quotient if f3 < 6 else a - quotient * b) & MASK
 
 def taken(f3, a, b):
     return {0: a == b, 1: a != b, 4: signed(a) < signed(b), 5: signed(a) >= signed(b),
@@ -394,8 +412,8 @@ def run(prog, max_cycles, actual=None):
             trap = (1 << 31 | irq, 0) if irq != "wfi must wait" else (0, 0)
         elif op == 0x33 and (f7 == 0 or (f7 == 0x20 and f3 in (0, 5))):
             result = alu(f3, a, b, f7 == 0x20)
-        elif op == 0x33 and f7 == 1 and f3 < 4:
-            result = multiply(f3, a, b)
+        elif op == 0x33 and f7 == 1:
+            result = multiply(f3, a, b) if f3 < 4 else divide(f3, a, b)
         elif op == 0x13 and (f3 not in (1, 5) or f7 == 0 or (f7 == 0x20 and f3 == 5)):
             result = alu(f3, a, imm_i & MASK, f3 == 5 and f7 == 0x20)
         elif op == 0x37:                                   # lui
@@ -477,9 +495,12 @@ HAZARDS = ["result used 1 instruction later", "result used 2 instructions later"
            "taken branch or jump", "CSR written, then read at once",
            "old CSR value used at once", "new value for a CSR used at once",
            "load, used at once as jump address", "product used at once",
-           "new value multiplied at once", "loaded value multiplied at once"]
+           "new value multiplied at once", "loaded value multiplied at once",
+           "quotient or remainder used at once", "new value divided at once", "loaded value divided at once",
+           "division by 0", "division -2^31 / -1"]
 TRAPS = ["illegal instruction", "ecall", "ebreak", "misaligned load", "misaligned store", "misaligned jump",
-         "external interrupt", "timer interrupt", "software interrupt", "interrupt instead of a multiplication"]
+         "external interrupt", "timer interrupt", "software interrupt", "interrupt instead of a multiplication",
+         "interrupt instead of a division"]
 
 def count_hazards(trace):
     """Count the cases in which a pipeline needs a result before it is stored.
@@ -488,11 +509,12 @@ def count_hazards(trace):
     different from the result.
     """
     count, x = [0] * (len(HAZARDS) + len(TRAPS)), [0] * 32
-    last = []                                # (rd, opcode, value, value is new), newest first. Multiply: 0x133
+    last = []                                # (rd, opcode, value, value is new), newest first
     csr_before = None                        # CSR written by the instruction before
     for n, line in enumerate(trace):
         f = line.split()
         w, op = int(f[1], 16), int(f[1], 16) & 127
+        muldiv = None if op != 0x33 or w >> 25 != 1 else "div" if w >> 14 & 1 else "mul"
         rs1 = w >> 15 & 31 if op in (0x33, 0x13, 0x03, 0x23, 0x63, 0x67) or op == 0x73 and w >> 12 & 7 in (1, 2, 3) else None
         rs2 = w >> 20 & 31 if op in (0x33, 0x23, 0x63) else None
         for is_rs2, reg in enumerate((rs1, rs2)):
@@ -512,22 +534,28 @@ def count_hazards(trace):
             count[9] += ahead[0] == 0 and last[0][1] in (0x6F, 0x67)
             count[12] += ahead[0] == 0 and last[0][1] == 0x73
             count[13] += ahead[0] == 0 and op == 0x73
-            count[15] += ahead[0] == 0 and last[0][1] == 0x133
-            count[16] += ahead[0] == 0 and op == 0x33 and w >> 25 == 1
-            count[17] += ahead[0] == 0 and op == 0x33 and w >> 25 == 1 and last[0][1] == 0x03
+            count[15] += ahead[0] == 0 and last[0][1] == "mul"
+            count[18] += ahead[0] == 0 and last[0][1] == "div"
+            if muldiv and ahead[0] == 0:
+                count[16 if muldiv == "mul" else 19] += 1
+                count[17 if muldiv == "mul" else 20] += last[0][1] == 0x03
         if f[8] == "1":
             name = trap_name(w)
             if f[9] == "1":
                 name = {"11": "external", "7": "timer"}.get(f[10], "software") + " interrupt"
             count[len(HAZARDS) + TRAPS.index(name)] += 1
-            count[-1] += f[9] == "1" and op == 0x33 and w >> 25 == 1
+            count[-2] += f[9] == "1" and muldiv == "mul"
+            count[-1] += f[9] == "1" and muldiv == "div"
+        elif muldiv == "div":
+            count[21] += x[rs2] == 0
+            count[22] += w >> 12 & 1 == 0 and x[rs1] == 1 << 31 and x[rs2] == MASK
         if n + 1 < len(trace):
             count[10] += int(trace[n + 1].split()[0], 16) != int(f[0], 16) + 4
         is_csr = op == 0x73 and f[8] == "0"
         count[11] += is_csr and csr_before == w >> 20
         csr_before = w >> 20 if is_csr and (w >> 12 & 3 == 1 or w >> 15 & 31) else None
         rd, value = int(f[3]) if f[2] == "1" else None, int(f[4], 16)
-        last.insert(0, (rd, 0x133 if op == 0x33 and w >> 25 == 1 else op, value, rd is not None and x[rd] != value))
+        last.insert(0, (rd, muldiv or op, value, rd is not None and x[rd] != value))
         del last[3:]
         if rd:
             x[rd] = value
@@ -537,7 +565,7 @@ def print_hazards():
     rows = [list(map(int, l.split())) for l in open("hazards.txt")]
     print("How often each pipeline hazard and trap was tested:")
     for name, n in zip(HAZARDS + ["trap: " + t for t in TRAPS], map(sum, zip(*rows))):
-        print("  %-40s %6d%s" % (name, n, "" if n else "  <-- not tested"))
+        print("  %-43s %6d%s" % (name, n, "" if n else "  <-- not tested"))
 
 
 # ---------------------------------------------------------------- checker

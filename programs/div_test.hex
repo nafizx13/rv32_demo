@@ -1,0 +1,192 @@
+// Test program for the divide instructions: div, divu, rem, remu.
+// Division by 0 and -2^31 / -1 cause no trap. Part 9 tests interrupts during a division,
+// which takes 34 clock cycles.
+// Code      Address  Instruction                  Result
+
+// 1. 43 / 5, with all signs. The quotient is rounded towards 0
+02B00093 // 0000          addi x1, x0, 43              x1 = 43
+00500113 // 0004          addi x2, x0, 5               x2 = 5
+FD500193 // 0008          addi x3, x0, -43             x3 = -43
+FFB00213 // 000C          addi x4, x0, -5              x4 = -5
+0220C2B3 // 0010          div x5, x1, x2               x5 = 8
+0220E333 // 0014          rem x6, x1, x2               x6 = 3
+0221C2B3 // 0018          div x5, x3, x2               x5 = -8
+0221E333 // 001C          rem x6, x3, x2               x6 = -3
+0240C2B3 // 0020          div x5, x1, x4               x5 = -8
+0240E333 // 0024          rem x6, x1, x4               x6 = 3
+0241C2B3 // 0028          div x5, x3, x4               x5 = 8
+0241E333 // 002C          rem x6, x3, x4               x6 = -3
+
+// 2. The same bits as unsigned numbers: -43 is 4294967253
+0220D2B3 // 0030          divu x5, x1, x2              x5 = 8
+0220F333 // 0034          remu x6, x1, x2              x6 = 3
+0221D2B3 // 0038          divu x5, x3, x2              x5 = 0x3333332A
+0221F333 // 003C          remu x6, x3, x2              x6 = 3
+0240D2B3 // 0040          divu x5, x1, x4              x5 = 0
+0240F333 // 0044          remu x6, x1, x4              x6 = 43
+0241D2B3 // 0048          divu x5, x3, x4              x5 = 0
+0241F333 // 004C          remu x6, x3, x4              x6 = -43
+
+// 3. Division by 0: the quotient is all ones, the remainder is the dividend
+0200C2B3 // 0050          div x5, x1, x0               x5 = -1
+0200E333 // 0054          rem x6, x1, x0               x6 = 43
+0201C2B3 // 0058          div x5, x3, x0               x5 = -1
+0201E333 // 005C          rem x6, x3, x0               x6 = -43
+0201D2B3 // 0060          divu x5, x3, x0              x5 = -1
+0201F333 // 0064          remu x6, x3, x0              x6 = -43
+020042B3 // 0068          div x5, x0, x0               x5 = -1
+02006333 // 006C          rem x6, x0, x0               x6 = 0
+
+// 4. -2^31 / -1 does not fit into 32 bits: the quotient is -2^31, the remainder is 0
+800003B7 // 0070          lui x7, 0x80000              x7 = 0x80000000
+FFF00413 // 0074          addi x8, x0, -1              x8 = -1
+0283C2B3 // 0078          div x5, x7, x8               x5 = 0x80000000
+0283E333 // 007C          rem x6, x7, x8               x6 = 0
+0283D2B3 // 0080          divu x5, x7, x8              x5 = 0
+0283F333 // 0084          remu x6, x7, x8              x6 = 0x80000000
+
+// 5. The result is used 1, 2 and 3 instructions later
+0220C4B3 // 0088          div x9, x1, x2               x9 = 8
+00148513 // 008C          addi x10, x9, 1              x10 = 9
+0220E4B3 // 0090          rem x9, x1, x2               x9 = 3
+00100593 // 0094          addi x11, x0, 1              x11 = 1
+00B48533 // 0098          add x10, x9, x11             x10 = 4
+02B0D4B3 // 009C          divu x9, x1, x11             x9 = 43
+00200593 // 00A0          addi x11, x0, 2              x11 = 2
+00300613 // 00A4          addi x12, x0, 3              x12 = 3
+00B48533 // 00A8          add x10, x9, x11             x10 = 45
+
+// 6. Both numbers come from 1 and 2 instructions before, and then change
+3E800093 // 00AC          addi x1, x0, 1000            x1 = 1000
+00700113 // 00B0          addi x2, x0, 7               x2 = 7
+0220C1B3 // 00B4          div x3, x1, x2               x3 = 142
+00900093 // 00B8          addi x1, x0, 9               x1 = 9
+7D000113 // 00BC          addi x2, x0, 2000            x2 = 2000
+021161B3 // 00C0          rem x3, x2, x1               x3 = 2
+06400093 // 00C4          addi x1, x0, 100             x1 = 100
+00300113 // 00C8          addi x2, x0, 3               x2 = 3
+021080B3 // 00CC          mul x1, x1, x1               x1 = 10000
+0220C0B3 // 00D0          div x1, x1, x2               x1 = 3333
+0220E0B3 // 00D4          rem x1, x1, x2               x1 = 0
+022080B3 // 00D8          mul x1, x1, x2               x1 = 0
+021140B3 // 00DC          div x1, x2, x1               x1 = -1
+
+// 7. Loaded, stored, as address, condition and jump target
+14100293 // 00E0          addi x5, x0, 321             x5 = 321
+00502023 // 00E4          sw x5, 0(x0)                 memory[0] = 0x141
+00000293 // 00E8          addi x5, x0, 0               x5 = 0
+00002283 // 00EC          lw x5, 0(x0)                 x5 = 321
+0222C333 // 00F0          div x6, x5, x2               x6 = 107
+00602223 // 00F4          sw x6, 4(x0)                 memory[4] = 0x6B
+00402383 // 00F8          lw x7, 4(x0)                 x7 = 107
+0272E433 // 00FC          rem x8, x5, x7               x8 = 0
+19000093 // 0100          addi x1, x0, 400             x1 = 400
+00400113 // 0104          addi x2, x0, 4               x2 = 4
+0220C1B3 // 0108          div x3, x1, x2               x3 = 100
+0011A023 // 010C          sw x1, 0(x3)                 memory[100] = 0x190
+0220C1B3 // 0110          div x3, x1, x2               x3 = 100
+0001A203 // 0114          lw x4, 0(x3)                 x4 = 400
+0220C1B3 // 0118          div x3, x1, x2               x3 = 100
+02118063 // 011C          beq x3, x1, wrong            not taken
+00100293 // 0120          addi x5, x0, 1               x5 = 1
+00000317 // 0124          auipc x6, 0                  x6 = 292
+00100393 // 0128          addi x7, x0, 1               x7 = 1
+02735333 // 012C          divu x6, x6, x7              x6 = 292
+01030467 // 0130          jalr x8, 16(x6)              x8 = 308, jump to 0134
+06428293 // 0134          addi x5, x5, 100             x5 = 101
+
+// 8. After a taken jump, a division must do nothing. x0 stays 0. One division counts as
+
+// one instruction
+00C0006F // 0138          jal x0, over                 jump to 0144
+0220C2B3 // 013C  wrong:  div x5, x1, x2               skipped
+0210E2B3 // 0140          rem x5, x1, x1               skipped
+0220C033 // 0144  over:   div x0, x1, x2               x0 stays 0
+000004B3 // 0148          add x9, x0, x0               x9 = 0
+B0202573 // 014C          csrrs x10, minstret, x0      x10 = 81
+0220C1B3 // 0150          div x3, x1, x2               x3 = 100
+0221E1B3 // 0154          rem x3, x3, x2               x3 = 0
+B02025F3 // 0158          csrrs x11, minstret, x0      x11 = 84
+40A58633 // 015C          sub x12, x11, x10            x12 = 3
+
+// 9. An interrupt comes one cycle later each time, so it hits every cycle of a division.
+
+// The trap handler divides too. x9 = 0xFFC raises the interrupt, see tb/testbench.sv
+000014B7 // 0160          lui x9, 0x1                  x9 = 4096
+FFC48493 // 0164          addi x9, x9, -4              x9 = 4092
+020000EF // 0168          jal x1, setup                x1 = 364, jump to 0188
+34202A73 // 016C          csrrs x20, mcause, x0        runs 45 times
+34102AF3 // 0170          csrrs x21, mepc, x0          runs 45 times
+001C8C93 // 0174          addi x25, x25, 1             runs 45 times
+0004A023 // 0178          sw x0, 0(x9)                 runs 45 times
+03945C33 // 017C          divu x24, x8, x25            runs 45 times
+00000013 // 0180          addi x0, x0, 0               runs 45 times
+30200073 // 0184          mret                         runs 45 times
+30509073 // 0188  setup:  csrrw x0, mtvec, x1          writes only the CSR
+FFF00413 // 018C          addi x8, x0, -1              x8 = -1
+30441073 // 0190          csrrw x0, mie, x8            writes only the CSR
+00000C93 // 0194          addi x25, x0, 0              x25 = 0
+00000613 // 0198          addi x12, x0, 0              x12 = 0
+00000793 // 019C          addi x15, x0, 0              x15 = 0
+00200513 // 01A0          addi x10, x0, 2              x10 = 2
+02D00593 // 01A4          addi x11, x0, 45             x11 = 45
+00700693 // 01A8          addi x13, x0, 7              x13 = 7
+30046073 // 01AC          csrrsi x0, mstatus, 8        writes only the CSR
+00160613 // 01B0  loop:   addi x12, x12, 1             runs 45 times
+00A4A023 // 01B4          sw x10, 0(x9)                runs 45 times
+3E860713 // 01B8          addi x14, x12, 1000          runs 46 times
+02D74833 // 01BC          div x16, x14, x13            runs 46 times
+02D768B3 // 01C0          rem x17, x14, x13            runs 46 times
+010787B3 // 01C4          add x15, x15, x16            runs 46 times
+011787B3 // 01C8          add x15, x15, x17            runs 46 times
+00000013 // 01CC  wait:   addi x0, x0, 0               runs 445 times
+FECCCEE3 // 01D0          blt x25, x12, wait           runs 445 times
+10050513 // 01D4          addi x10, x10, 0x100         runs 45 times
+FFF58593 // 01D8          addi x11, x11, -1            runs 45 times
+FC059AE3 // 01DC          bne x11, x0, loop            runs 45 times
+00F02423 // 01E0          sw x15, 8(x0)                memory[8] = 0x1A1F
+01902623 // 01E4          sw x25, 12(x0)               memory[12] = 0x2D
+30047073 // 01E8          csrrci x0, mstatus, 8        writes only the CSR
+
+// 10. All pairs of eight numbers, 64 in total
+10000A13 // 01EC          addi x20, x0, 256            x20 = 256
+000000B7 // 01F0          lui x1, 0x0                  x1 = 0
+00008093 // 01F4          addi x1, x1, 0               x1 = 0
+001A2023 // 01F8          sw x1, 0(x20)                memory[256] = 0x0
+000000B7 // 01FC          lui x1, 0x0                  x1 = 0
+00108093 // 0200          addi x1, x1, 1               x1 = 1
+001A2223 // 0204          sw x1, 4(x20)                memory[260] = 0x1
+000000B7 // 0208          lui x1, 0x0                  x1 = 0
+FFF08093 // 020C          addi x1, x1, -1              x1 = -1
+001A2423 // 0210          sw x1, 8(x20)                memory[264] = 0xFFFFFFFF
+800000B7 // 0214          lui x1, 0x80000              x1 = 0x80000000
+00008093 // 0218          addi x1, x1, 0               x1 = 0x80000000
+001A2623 // 021C          sw x1, 12(x20)               memory[268] = 0x80000000
+800000B7 // 0220          lui x1, 0x80000              x1 = 0x80000000
+FFF08093 // 0224          addi x1, x1, -1              x1 = 0x7FFFFFFF
+001A2823 // 0228          sw x1, 16(x20)               memory[272] = 0x7FFFFFFF
+000000B7 // 022C          lui x1, 0x0                  x1 = 0
+00708093 // 0230          addi x1, x1, 7               x1 = 7
+001A2A23 // 0234          sw x1, 20(x20)               memory[276] = 0x7
+FFFF00B7 // 0238          lui x1, 0xFFFF0              x1 = -65536
+00108093 // 023C          addi x1, x1, 1               x1 = -65535
+001A2C23 // 0240          sw x1, 24(x20)               memory[280] = 0xFFFF0001
+89ABD0B7 // 0244          lui x1, 0x89ABD              x1 = 0x89ABD000
+DEF08093 // 0248          addi x1, x1, -529            x1 = 0x89ABCDEF
+001A2E23 // 024C          sw x1, 28(x20)               memory[284] = 0x89ABCDEF
+020A0A93 // 0250          addi x21, x20, 32            x21 = 288
+000A0B13 // 0254          addi x22, x20, 0             x22 = 256
+000B2083 // 0258  first:  lw x1, 0(x22)                runs 8 times
+000A0B93 // 025C          addi x23, x20, 0             runs 8 times
+000BA103 // 0260  second: lw x2, 0(x23)                runs 64 times
+0220C1B3 // 0264          div x3, x1, x2               runs 64 times
+0220E233 // 0268          rem x4, x1, x2               runs 64 times
+0220D2B3 // 026C          divu x5, x1, x2              runs 64 times
+0220F333 // 0270          remu x6, x1, x2              runs 64 times
+004B8B93 // 0274          addi x23, x23, 4             runs 64 times
+FF5B94E3 // 0278          bne x23, x21, second         runs 64 times
+004B0B13 // 027C          addi x22, x22, 4             runs 8 times
+FD5B1CE3 // 0280          bne x22, x21, first          runs 8 times
+
+// 11. The end
+0000006F // 0284  stop:   jal x0, stop                 end: jumps to itself

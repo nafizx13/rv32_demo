@@ -4,7 +4,7 @@
 
 // 1. Values after reset
 300020F3 // 0000          csrrs x1, mstatus, x0        x1 = 6144
-30102173 // 0004          csrrs x2, misa, x0           x2 = 0x40000100
+30102173 // 0004          csrrs x2, misa, x0           x2 = 0x40001100
 304021F3 // 0008          csrrs x3, mie, x0            x3 = 0
 30502273 // 000C          csrrs x4, mtvec, x0          x4 = 0
 340022F3 // 0010          csrrs x5, mscratch, x0       x5 = 0
@@ -42,7 +42,7 @@ FFF00093 // 0058          addi x1, x0, -1              x1 = -1
 30009073 // 0078          csrrw x0, mstatus, x1        writes only the CSR
 30002173 // 007C          csrrs x2, mstatus, x0        x2 = 6280
 30101073 // 0080          csrrw x0, misa, x0           writes only the CSR
-301021F3 // 0084          csrrs x3, misa, x0           x3 = 0x40000100
+301021F3 // 0084          csrrs x3, misa, x0           x3 = 0x40001100
 30409073 // 0088          csrrw x0, mie, x1            writes only the CSR
 30402273 // 008C          csrrs x4, mie, x0            x4 = 2184
 30509073 // 0090          csrrw x0, mtvec, x1          writes only the CSR
