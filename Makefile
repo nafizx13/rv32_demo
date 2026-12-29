@@ -7,18 +7,25 @@ RTL       := $(addprefix rtl/,$(shell cat rtl/files.f))
 TB        := tb/testbench.sv
 # The retire port is only for the testbenches. Synthesis does not define it.
 RETIRE    := -DRV32_RETIRE_PORT
+# WAIT=1: both memories wait 0 to 3 cycles at random. The names of the logs then end
+# with _wait
+SLOW      := -DRV32_RANDOM_WAIT
+SUFFIX    := $(if $(WAIT),_wait)
+DEFINES   := $(RETIRE) $(if $(WAIT),$(SLOW))
 LINT_OFF  := -Wno-DECLFILENAME -Wno-MULTITOP -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
 
 .PHONY: help all lint test unit random wave hex synth clean
 
 help:
-	@echo "make all                 lint, unit tests, both programs, random test"
+	@echo "make all                 lint, unit tests, both programs and random test,"
+	@echo "                         with fast and with slow memories"
 	@echo "                         every log is kept in logs/, start with logs/summary.log"
 	@echo "make lint                check the RTL with Verilator"
 	@echo "make test                run programs/full_test.hex with all the checkers"
 	@echo "make test HEX=file.hex   run another program"
 	@echo "make unit                register file and ALU testbenches"
 	@echo "make random SEEDS=1000   random programs, compared with the Python model"
+	@echo "make test WAIT=1         slow memories. Also for random and wave"
 	@echo "make wave                run the test, then open GTKWave"
 	@echo "make hex SRC=programs/x.s   turn assembly into programs/x.hex"
 	@echo "make synth               LUT and flop count with Yosys (needs sv2v)"
@@ -29,7 +36,8 @@ FAILED := rm -f logs/summary.log; exit 1
 
 # Every test keeps its log in logs/. "make all" deletes its old logs first, so an
 # old PASSED cannot be mistaken for a new one when a step fails.
-ALL_LOGS := $(addprefix logs/,lint.log unit_regfile.log unit_alu.log basic_test.log full_test.log random.log summary.log)
+ALL_LOGS := $(addprefix logs/,lint.log unit_regfile.log unit_alu.log basic_test.log full_test.log random.log \
+              basic_test_wait.log full_test_wait.log random_wait.log summary.log)
 
 all: | logs
 	@rm -f $(ALL_LOGS)
@@ -38,17 +46,22 @@ all: | logs
 	@$(MAKE) --no-print-directory test HEX=programs/basic_test.hex
 	@$(MAKE) --no-print-directory test HEX=programs/full_test.hex
 	@$(MAKE) --no-print-directory random
+	@$(MAKE) --no-print-directory test HEX=programs/basic_test.hex WAIT=1
+	@$(MAKE) --no-print-directory test HEX=programs/full_test.hex WAIT=1
+	@$(MAKE) --no-print-directory random WAIT=1
 	@tail -qn 1 logs/lint.log > logs/summary.log
 	@grep -h PASS logs/unit_regfile.log logs/unit_alu.log >> logs/summary.log
-	@grep -H "TEST PASSED" logs/basic_test.log logs/full_test.log >> logs/summary.log
-	@tail -qn 1 logs/random.log >> logs/summary.log
+	@grep -H "TEST PASSED" logs/basic_test.log logs/full_test.log \
+	  logs/basic_test_wait.log logs/full_test_wait.log >> logs/summary.log
+	@tail -qn 1 logs/random.log logs/random_wait.log >> logs/summary.log
 	@echo "ALL PASSED" | tee -a logs/summary.log
 
-# Two versions: with the retire port for simulation, and without it for synthesis
+# Three versions: with the retire port for simulation, the same with slow memories, and
+# without both for synthesis
 lint: | logs
 	@rm -f logs/lint.log
-	@for port in "$(RETIRE)" ""; do \
-	  cmd="verilator --lint-only -Wall $$port $(LINT_OFF) --top-module rv32_top $(RTL)"; \
+	@for defines in "$(RETIRE)" "$(RETIRE) $(SLOW)" ""; do \
+	  cmd="verilator --lint-only -Wall $$defines $(LINT_OFF) --top-module rv32_top $(RTL)"; \
 	  echo "$$cmd" >> logs/lint.log; \
 	  $$cmd >> logs/lint.log 2>&1 || { echo "LINT FAILED" >> logs/lint.log; cat logs/lint.log; $(FAILED); }; \
 	done
@@ -57,17 +70,17 @@ lint: | logs
 build logs:
 	@mkdir -p $@
 
-build/sim.out: $(RTL) $(TB) | build
-	iverilog -g2012 $(RETIRE) -s testbench -o $@ $(RTL) $(TB)
+build/sim$(SUFFIX).out: $(RTL) $(TB) | build
+	iverilog -g2012 $(DEFINES) -s testbench -o $@ $(RTL) $(TB)
 
 # The full log is kept in logs/, named after the program. Only the end is printed.
-test: build/sim.out | logs
+test: build/sim$(SUFFIX).out | logs
 	@cp $(HEX) build/program.hex
-	@cd build && vvp sim.out > test.log 2>&1; true
-	@cp build/test.log logs/$(basename $(notdir $(HEX))).log
+	@cd build && vvp sim$(SUFFIX).out > test.log 2>&1; true
+	@cp build/test.log logs/$(basename $(notdir $(HEX)))$(SUFFIX).log
 	@grep -E "ERROR|Coverage|Not used|taken" build/test.log | grep -vE " ok |^-- " || true
 	@grep -q "TEST PASSED" build/test.log || { tail -5 build/test.log; $(FAILED); }
-	@echo "$(HEX): $$(grep 'TEST PASSED' build/test.log)"
+	@echo "$(HEX)$(if $(WAIT), with slow memories): $$(grep 'TEST PASSED' build/test.log)"
 
 unit: | build logs
 	@iverilog -g2012 -s rv32_regfile_tb -o build/regfile.out rtl/standard_macros.sv rtl/rv32_regfile.sv tb/unit/rv32_regfile_tb.sv
@@ -77,8 +90,8 @@ unit: | build logs
 	@{ grep -q PASS logs/unit_regfile.log && grep -q PASS logs/unit_alu.log && ! grep -qi FAIL logs/unit_regfile.log logs/unit_alu.log; } || { $(FAILED); }
 
 random: | logs
-	@random_test/run.sh 1 $(SEEDS) > logs/random.log 2>&1 || { tail -30 logs/random.log; $(FAILED); }
-	@tail -n 1 logs/random.log
+	@WAIT=$(WAIT) random_test/run.sh 1 $(SEEDS) > logs/random$(SUFFIX).log 2>&1 || { tail -30 logs/random$(SUFFIX).log; $(FAILED); }
+	@tail -n 1 logs/random$(SUFFIX).log
 
 wave: test
 	gtkwave build/dump.vcd

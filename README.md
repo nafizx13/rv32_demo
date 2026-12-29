@@ -3,10 +3,10 @@
 A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan is
 to grow it into a small SoC with an AHB-Lite and APB bus.
 
-**Status: Stage 2 is in progress.** The CPU is now a five-stage pipeline. It runs all 37
+**Status: Stage 2 is finished.** The CPU is a five-stage pipeline. It runs all 37
 main RV32I instructions, plus `fence`. ALU results are forwarded, so an instruction waits
-only for a value that is just being loaded. For the finished single-cycle CPU, use
-`git checkout stage1`.
+only for a value that is just being loaded, or for a slow memory. For the finished
+single-cycle CPU, use `git checkout stage1`.
 
 ## Start
 
@@ -19,7 +19,7 @@ Icarus may not accept all of the SystemVerilog used here.
 
 Then, in this folder:
 
-    make all        # lint and every test, about 10 seconds
+    make all        # lint and every test, about 20 seconds
 
 `make all` must end with `ALL PASSED`.
 
@@ -30,6 +30,7 @@ Then, in this folder:
 | `make lint` | Checks the RTL with Verilator |
 | `make test` | Runs `programs/full_test.hex` with all the checkers |
 | `make test HEX=programs/basic_test.hex` | Runs another program |
+| `make test WAIT=1` | The same with slow memories, which wait 0 to 3 cycles at random. Also for `random` and `wave` |
 | `make unit` | Runs the register file and ALU testbenches |
 | `make random SEEDS=1000` | Runs random programs, compared with a Python model |
 | `make wave` | Runs the test and opens the waveform in GTKWave |
@@ -38,7 +39,8 @@ Then, in this folder:
 | `make clean` | Deletes `build/`, keeps `logs/` |
 
 Every test keeps its log in `logs/`: start with `logs/summary.log`, then open for example
-`logs/full_test.log`, which shows the assembly line and the result of each cycle. The
+`logs/full_test.log`, which shows the assembly line and the result of each cycle. Logs
+with slow memories end with `_wait.log`. The
 next run replaces them, and git keeps the old versions. Waveforms go to `build/`.
 
 ## Files
@@ -72,6 +74,9 @@ Up to five instructions are in progress at once, one in each stage:
   in write-back: 2 cycles directly after the load, 1 cycle if one instruction is between.
 - **Flush:** a jump is decided in execute. The two instructions after a taken jump are
   thrown away.
+- **Ready:** `imem_ready` and `dmem_ready` say that a memory has finished. As long as one of
+  them is 0, the whole pipeline stands still. The memories here are always ready, but
+  memories behind a bus will not be.
 - In the code, a signal name starts with its stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`.
 
 | Module | Job |
@@ -88,6 +93,7 @@ Up to five instructions are in progress at once, one in each stage:
 | `rv32_if_id_reg`, `rv32_id_ex_reg` | Pipeline registers after fetch and after decode |
 | `rv32_ex_mem_reg`, `rv32_mem_wb_reg` | Pipeline registers after execute and after memory |
 | `rv32_retire_pipe` | Reports finished instructions, only for simulation |
+| `rv32_random_wait` | Makes the memories slow, only for simulation |
 | `rv32_imem` | Program memory, 4 KB. A read takes one clock cycle |
 | `rv32_dmem` | Data memory, 4 KB: bytes, halfwords and words. A read takes one clock cycle |
 | `rv32_core` | The pipeline: the CPU without its memories |
@@ -105,13 +111,17 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 
 - `full_test.hex`: 362 instructions in 482 cycles, 20,445 checks, 0 errors. Uses all 37
   instructions
-- Random test: 1,000 programs, 406,241 instructions, no differences. The programs often use a
+- `full_test.hex` with slow memories: 875 cycles, 34,593 checks, 0 errors
+- Random test: 1,000 programs, 406,241 instructions, no differences, with fast and with slow
+  memories. The programs often use a
   result directly after it was calculated or loaded, because that is where a pipeline can
   go wrong. `logs/random.log` counts these cases
 - 33 pipeline bugs were planted on purpose. The random test found all of them,
   `full_test.hex` found 25
-- In 102 random programs, the number of cycles was exactly as calculated
-- Speed: 62.3 to 65.8 MHz on a Lattice ECP5 FPGA with both memories (three runs of
+- 16 more bugs were planted in the waiting for a memory. The random test with slow memories
+  found all of them, `full_test.hex` with slow memories 15, but with fast memories only 1
+- In 102 random programs, the number of cycles was exactly as calculated (fast memories)
+- Speed: 64.1 to 66.1 MHz on a Lattice ECP5 FPGA with both memories (three runs of
   nextpnr). The single-cycle CPU reached 27.6 MHz
 - Size: 3,715 LUTs, 1,465 flops and 6 block RAMs for both memories. No latches
 
@@ -123,6 +133,7 @@ Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware
 - `ecall`, `ebreak`, CSR and M instructions are illegal until Stage 3
 - An illegal instruction changes nothing, sets `illegal` = 1, and the CPU goes on
 - Addresses above 4 KB wrap around
+- While one memory is not ready, everything waits, even an instruction that does not need it
 - If a loaded value is overwritten by the next instruction without being used, an instruction
   directly after that waits one cycle too long. The result is still correct
 
@@ -142,14 +153,15 @@ Paste `eda_playground/design.sv` and `tb/testbench.sv` into the two panes. Then 
 `program.hex`. Choose the newest Icarus Verilog with `-g2012`.
 
 The waveform contains only the signals listed in `signals.sv`. Edit that file to change
-them.
+them. To see slow memories, remove the `//` in front of `` `define RV32_RANDOM_WAIT `` in
+`design.sv`.
 
 ## Roadmap
 
 | Stage | Goal |
 | --- | --- |
 | 1. Single-cycle CPU | **Done** |
-| 2. Five-stage pipeline | **In progress.** Forwarding, stalls, flushes, one-cycle memories |
+| 2. Five-stage pipeline | **Done.** Forwarding, stalls, flushes, memories with `ready` |
 | 3. Traps and M | CSRs, exceptions, interrupts, multiply, divide, official tests |
 | 4. SoC | AHB-Lite bus, AHB-to-APB bridge, APB peripherals |
 | 5. Finish | Full verification and FPGA |

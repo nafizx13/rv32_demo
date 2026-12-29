@@ -16,6 +16,7 @@
 module rv32_hazard_unit
   import rv32_pkg::*;
 (
+  input  logic        pipe_en,      // 0: a memory is not ready, the whole pipeline stands still
   input  logic        id_valid,     // There is an instruction in decode
   input  logic        id_illegal,   // It is not valid
   input  logic [4:0]  id_rs1,       // Its first source register
@@ -67,7 +68,9 @@ module rv32_hazard_unit
   // Logic 4: Outputs
   // A jump is more important than a stall: the waiting instruction is one of the
   // two that are thrown away, and the PC must take the jump target now.
-  assign fetch_en  = ~stall | ex_pc_sel;
+  // pipe_en = 0 is the most important: then nothing moves at all. id_flush and
+  // ex_bubble do not need it, because their registers have it as an enable.
+  assign fetch_en  = pipe_en & (~stall | ex_pc_sel);
   assign id_flush  = ex_pc_sel;
   assign ex_bubble = ~id_valid | stall | ex_pc_sel;
 

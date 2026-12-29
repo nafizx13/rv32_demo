@@ -10,6 +10,7 @@
 module rv32_mem_wb_reg (
   input  logic        clk,            // Clock
   input  logic        rst_n,          // Active-low asynchronous reset
+  input  logic        en,             // 0: a memory is not ready, keep everything
   input  logic        mem_reg_write,  // Write rd
   input  logic        mem_illegal,    // Not a valid instruction
   input  logic [1:0]  mem_wb_sel,     // Value written to rd, WB_* in rv32_pkg
@@ -36,7 +37,7 @@ module rv32_mem_wb_reg (
   ) u_control (
     .clk   ( clk            ),
     .rst_n ( rst_n          ),
-    .en    ( 1'b1           ),
+    .en    ( en             ),
     .d     ( control[1:0]   ),
     .q     ( control_q[1:0] )
   );
@@ -56,7 +57,7 @@ module rv32_mem_wb_reg (
   ) u_data (
     .clk   ( clk          ),
     .rst_n ( rst_n        ),
-    .en    ( 1'b1         ),
+    .en    ( en           ),
     .d     ( data[70:0]   ),
     .q     ( data_q[70:0] )
   );

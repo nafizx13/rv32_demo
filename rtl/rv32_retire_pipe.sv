@@ -11,6 +11,7 @@
 module rv32_retire_pipe (
   input  logic        clk,              // Clock
   input  logic        rst_n,            // Active-low asynchronous reset
+  input  logic        en,               // 0: a memory is not ready, keep everything
   input  logic [31:0] id_instr,         // Decode: the instruction
   input  logic        ex_bubble,        // Decode: 1 puts an empty instruction into execute
   input  logic [31:0] ex_pc,            // Execute: address of the instruction
@@ -51,7 +52,7 @@ module rv32_retire_pipe (
   ) u_ex (
     .clk   ( clk             ),
     .rst_n ( rst_n           ),
-    .en    ( 1'b1            ),
+    .en    ( en              ),
     .d     ( ex_info[32:0]   ),
     .q     ( ex_info_q[32:0] )
   );
@@ -76,7 +77,7 @@ module rv32_retire_pipe (
   ) u_mem (
     .clk   ( clk              ),
     .rst_n ( rst_n            ),
-    .en    ( 1'b1             ),
+    .en    ( en               ),
     .d     ( mem_info[96:0]   ),
     .q     ( mem_info_q[96:0] )
   );
@@ -97,14 +98,22 @@ module rv32_retire_pipe (
   ) u_wb (
     .clk   ( clk              ),
     .rst_n ( rst_n            ),
-    .en    ( 1'b1             ),
+    .en    ( en               ),
     .d     ( wb_info[161:0]   ),
     .q     ( wb_info_q[161:0] )
   );
 
-  assign {retire_valid, retire_instr[31:0], retire_pc[31:0],
-          retire_next_pc[31:0], retire_mem_write, retire_mem_addr[31:0],
+  logic wb_valid;
+  logic wb_mem_write;
+
+  assign {wb_valid, retire_instr[31:0], retire_pc[31:0],
+          retire_next_pc[31:0], wb_mem_write, retire_mem_addr[31:0],
           retire_mem_data[31:0]} = wb_info_q[161:0];
+
+  // An instruction finishes only when the pipeline moves. Otherwise it would be
+  // reported again in every cycle that it waits for a memory.
+  assign retire_valid     = wb_valid     & en;
+  assign retire_mem_write = wb_mem_write & en;
 
   // Logic 4: Register write
   // Already in write-back, so no flops are needed.

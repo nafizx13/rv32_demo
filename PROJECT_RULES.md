@@ -1,14 +1,16 @@
 # RV32I CPU project
 
 Five-stage RV32I pipeline in SystemVerilog, written by an RTL engineer who is learning
-CPU design by building one. Stage 1 is finished. See README.md for the module list,
+CPU design by building one. Stages 1 and 2 are finished. See README.md for the module list,
 commands, limits and roadmap.
 
 ## Commands
 
-- `make all`: lint, unit tests, both programs, 100 random programs. Run it after every
+- `make all`: lint, unit tests, both programs and 100 random programs, with fast and with
+  slow memories. Run it after every
   RTL change. It must end with `ALL PASSED`
-- `make lint`, `make test HEX=...`, `make unit`, `make random SEEDS=N`
+- `make lint`, `make test HEX=...`, `make unit`, `make random SEEDS=N`. `WAIT=1` makes the
+  memories slow
 - One failing random program: `random_test/run.sh SEED SEED 5000 +wave`
 - Logs: `logs/`, one per test, `logs/summary.log` first. Commit them with the change they
   tested. Waveforms: `build/dump.vcd`
@@ -77,6 +79,13 @@ commands, limits and roadmap.
 - A bubble sets reg_write, mem_read, mem_write, branch, jump and illegal to 0. The other
   signals of a bubble are not used
 - A flush is more important than a stall
+- `ready` works like HREADY of AHB-Lite: 1 means that the last access is finished and its
+  data is valid, and a new access can start. While `ready` = 0 the data is `x`, and a new
+  access is not allowed. `rv32_random_wait` checks this
+- `pipe_en = imem_ready & dmem_ready`. With `pipe_en` = 0 the whole pipeline stands still
+  and no new access starts. A memory that is ready keeps its output until its `en` = 1
+- ALU results are forwarded, loaded values are not: memory and ALU in one cycle made the
+  clock slow (46 instead of 62 MHz)
 - `alu_op` = `{instr[30], funct3}`. `instr[30]` is used only for register arithmetic and
   right shifts, because in `addi` it is part of the constant
 - Decoder: one 13-bit control table, then a separate check for legal instructions. An
@@ -103,16 +112,16 @@ commands, limits and roadmap.
   `rv32_dmem`. Update these paths when an instance is renamed
 - `.hex` files in `programs/` are generated. Edit the `.s` file and run `make hex`
 
-## Next: Stage 2, five-stage pipeline
+## Stage 2, five-stage pipeline: finished
 
 - Stages: fetch, decode, execute, memory, write-back
 - Has forwarding, a load-use stall and a flush after taken branches
 - The register file has a bypass: a read in the same cycle as a write returns the new value
-- Memories change to one-cycle synchronous reads with a `ready` signal, so AHB-Lite is
-  only a wrapper in Stage 4
+- Memories have one-cycle synchronous reads and a `ready` signal, so AHB-Lite is only a
+  wrapper in Stage 4
 - Build order: 1. retire port and testbenches (done), 2. more hazards in the random test
   (done), 3. pipeline with stalls only (done), 4. register file bypass (done),
-  5. forwarding (done), 6. memory `ready`
+  5. forwarding (done), 6. memory `ready` (done)
 - Jumps are decided in execute, so a taken jump costs 2 cycles
 - In Stage 4 the byte and halfword logic of `rv32_dmem` moves into the core
-- Keep Stage 1 working, for example with a git tag, before starting
+- The finished Stage 1 is kept as the git tag `stage1`

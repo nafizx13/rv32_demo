@@ -124,8 +124,8 @@ endmodule
 // Description :
 //   Memory with 2**ADDR_WIDTH words, DATA_WIDTH bits each. Stores d at the
 //   rising clock edge when we = 1. A read takes one clock cycle: q changes at the
-//   rising clock edge after addr. Reading a word while it is being written gives
-//   the old value. Like a real memory, it has no reset: the contents are unknown
+//   rising clock edge after addr when en = 1. Reading a word while it is being
+//   written gives the old value. Like a real memory, it has no reset: the contents are unknown
 //   until written.
 //------------------------------------------------------------------------------
 module ram # (
@@ -133,6 +133,7 @@ module ram # (
   parameter ADDR_WIDTH = 10
 )(
   input  logic                  clk,  // Clock
+  input  logic                  en,   // Read enable. 0: keep the old q
   input  logic                  we,   // Write enable
   input  logic [ADDR_WIDTH-1:0] addr, // Word number, for read and write
   input  logic [DATA_WIDTH-1:0] d,    // Data in
@@ -145,7 +146,7 @@ module ram # (
   // old word would be read and written back in the same cycle, which block RAM can't.
   always @(posedge clk) begin
     if (we) mem[addr[ADDR_WIDTH-1:0]] <= d[DATA_WIDTH-1:0];
-    q[DATA_WIDTH-1:0] <= mem[addr[ADDR_WIDTH-1:0]];
+    q[DATA_WIDTH-1:0] <= en ? mem[addr[ADDR_WIDTH-1:0]] : q[DATA_WIDTH-1:0];
   end
 
 endmodule

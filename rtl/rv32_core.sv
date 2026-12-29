@@ -3,8 +3,8 @@
 // Type        : Sequential
 // Instantiates: dff, mux, rv32_if_id_reg, rv32_id_ex_reg, rv32_ex_mem_reg,
 //               rv32_mem_wb_reg, rv32_hazard_unit, rv32_forward_unit,
-//               rv32_instruction_decoder, rv32_regfile, rv32_imm_gen, rv32_alu, rv32_branch_unit,
-//               rv32_retire_pipe (simulation only)
+//               rv32_instruction_decoder, rv32_regfile, rv32_imm_gen, rv32_alu,
+//               rv32_branch_unit, rv32_retire_pipe (simulation only)
 // Description :
 //   Five-stage RV32I pipeline: fetch, decode, execute, memory, write-back. Up to
 //   five instructions are in progress at once, one in each stage. The name of a
@@ -14,7 +14,8 @@
 //   - Jumps are decided in execute. The two instructions after a taken jump are
 //     thrown away (flush)
 //   The instruction and data memories are outside, connected through the imem_ and
-//   dmem_ ports. Their reads take one clock cycle.
+//   dmem_ ports. Their reads take one clock cycle, or more: as long as one of them
+//   is not ready, the whole pipeline stands still.
 //   An illegal instruction sets illegal = 1 in write-back, changes nothing, and
 //   the CPU continues at PC + 4. Traps are added in Stage 3.
 //   The retire_ outputs exist only when RV32_RETIRE_PORT is defined. They report
@@ -28,8 +29,11 @@ module rv32_core
   input  logic        clk,              // Clock
   input  logic        rst_n,            // Active-low asynchronous reset
   output logic        imem_en,          // 0: the instruction memory keeps its output
+  input  logic        imem_ready,       // 1: imem_instr is valid
   output logic [31:0] imem_addr,        // Address of the next instruction (the PC)
   input  logic [31:0] imem_instr,       // Instruction, one clock edge after its address
+  output logic        dmem_en,          // 0: the data memory does nothing and keeps its output
+  input  logic        dmem_ready,       // 1: the last load or store is finished
   output logic        dmem_read,        // Load
   output logic        dmem_write,       // Store
   output logic [2:0]  dmem_funct3,      // Load or store size, signed or unsigned
@@ -53,11 +57,18 @@ module rv32_core
 );
 
   // Logic 1: Pipeline control
-  // Driven by the hazard unit in Logic 5, and by the jump decision in Logic 9.
+  // pipe_en = 0: a memory is not ready, so the whole pipeline stands still. Nothing
+  // moves, no register is written, and no new memory access starts. The memory that
+  // is ready keeps its output until the other one is ready too.
+  // The other signals are driven by the hazard unit in Logic 5, and by the jump
+  // decision in Logic 9.
+  logic pipe_en;   // 1: all stages can move
   logic fetch_en;  // 0: fetch and decode wait
   logic id_flush;  // 1: throw away the fetched instruction
   logic ex_bubble; // 1: put an empty instruction into execute
   logic ex_pc_sel; // 1: the instruction in execute jumps
+
+  assign pipe_en = imem_ready & dmem_ready;
 
   // Logic 2: Fetch
   // The PC is the address of the next instruction. It normally moves to PC + 4, or
@@ -169,6 +180,7 @@ module rv32_core
 
   // The write port belongs to the instruction in write-back, see Logic 12.
   logic        wb_reg_write;
+  logic        wb_we;         // Write the register now
   logic        wb_illegal;
   logic [1:0]  wb_wb_sel;
   logic [4:0]  wb_rd;
@@ -182,7 +194,7 @@ module rv32_core
   ) u_regfile (
     .clk      ( clk               ),
     .rst_n    ( rst_n             ),
-    .we       ( wb_reg_write      ),
+    .we       ( wb_we             ),
     .rs1_addr ( id_rs1[4:0]       ),
     .rs2_addr ( id_rs2[4:0]       ),
     .wr_addr  ( wb_rd[4:0]        ),
@@ -225,6 +237,7 @@ module rv32_core
   logic [31:0] mem_rs2_data;
 
   rv32_hazard_unit u_hazard_unit (
+    .pipe_en      ( pipe_en           ),
     .id_valid     ( id_valid          ),
     .id_illegal   ( id_illegal        ),
     .id_rs1       ( id_rs1[4:0]       ),
@@ -247,6 +260,7 @@ module rv32_core
   rv32_id_ex_reg u_id_ex_reg (
     .clk          ( clk               ),
     .rst_n        ( rst_n             ),
+    .en           ( pipe_en           ),
     .bubble       ( ex_bubble         ),
     .id_reg_write ( id_reg_write      ),
     .id_mem_read  ( id_mem_read       ),
@@ -398,6 +412,7 @@ module rv32_core
   rv32_ex_mem_reg u_ex_mem_reg (
     .clk            ( clk                  ),
     .rst_n          ( rst_n                ),
+    .en             ( pipe_en              ),
     .ex_reg_write   ( ex_reg_write         ),
     .ex_mem_read    ( ex_mem_read          ),
     .ex_mem_write   ( ex_mem_write         ),
@@ -423,6 +438,7 @@ module rv32_core
   // Logic 11: Memory
   // The ALU result is the address, and rs2 is the value to store. A store is
   // written at the next clock edge. A loaded value arrives in write-back.
+  assign dmem_en               = pipe_en;
   assign dmem_read             = mem_mem_read;
   assign dmem_write            = mem_mem_write;
   assign dmem_funct3[2:0]      = mem_funct3[2:0];
@@ -432,6 +448,7 @@ module rv32_core
   rv32_mem_wb_reg u_mem_wb_reg (
     .clk            ( clk                  ),
     .rst_n          ( rst_n                ),
+    .en             ( pipe_en              ),
     .mem_reg_write  ( mem_reg_write        ),
     .mem_illegal    ( mem_illegal          ),
     .mem_wb_sel     ( mem_wb_sel[1:0]      ),
@@ -464,7 +481,9 @@ module rv32_core
     .out ( wb_data[31:0]  )
   );
 
-  assign illegal = wb_illegal;
+  // While the pipeline stands still, a loaded value may not be there yet.
+  assign wb_we   = wb_reg_write & pipe_en;
+  assign illegal = wb_illegal   & pipe_en;
 
 `ifdef RV32_RETIRE_PORT
   // Logic 13: Retire port
@@ -477,6 +496,7 @@ module rv32_core
   rv32_retire_pipe u_retire_pipe (
     .clk              ( clk                   ),
     .rst_n            ( rst_n                 ),
+    .en               ( pipe_en               ),
     .id_instr         ( id_instr[31:0]        ),
     .ex_bubble        ( ex_bubble             ),
     .ex_pc            ( ex_pc[31:0]           ),
@@ -484,8 +504,8 @@ module rv32_core
     .mem_write        ( mem_mem_write         ),
     .mem_addr         ( mem_alu_result[31:0]  ),
     .mem_store_data   ( mem_rs2_data[31:0]    ),
-    .wb_illegal       ( wb_illegal            ),
-    .wb_reg_write     ( wb_reg_write          ),
+    .wb_illegal       ( illegal               ),
+    .wb_reg_write     ( wb_we                 ),
     .wb_rd            ( wb_rd[4:0]            ),
     .wb_data          ( wb_data[31:0]         ),
     .retire_valid     ( retire_valid          ),

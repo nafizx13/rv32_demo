@@ -5,6 +5,7 @@ rv32_alu.sv
 rv32_imm_gen.sv
 rv32_instruction_decoder.sv
 rv32_branch_unit.sv
+rv32_random_wait.sv
 rv32_imem.sv
 rv32_dmem.sv
 rv32_if_id_reg.sv

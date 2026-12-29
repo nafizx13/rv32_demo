@@ -14,7 +14,8 @@ $dumpvars(0, dut.u_core.id_valid);
 $dumpvars(0, dut.u_core.u_retire_pipe.ex_valid);
 $dumpvars(0, dut.u_core.u_retire_pipe.mem_valid);
 $dumpvars(0, retire_valid);
-// Stall and flush
+// Stand still, stall and flush
+$dumpvars(0, dut.u_core.pipe_en);
 $dumpvars(0, dut.u_core.fetch_en);
 $dumpvars(0, dut.u_core.ex_bubble);
 $dumpvars(0, dut.u_core.ex_pc_sel);

@@ -34,7 +34,10 @@ module rv32_top # (
 );
 
   logic        imem_en;
+  logic        imem_ready;
   logic [31:0] imem_instr;
+  logic        dmem_en;
+  logic        dmem_ready;
   logic        dmem_read;
   logic        dmem_write;
   logic [2:0]  dmem_funct3;
@@ -48,8 +51,11 @@ module rv32_top # (
     .clk              ( clk                    ),
     .rst_n            ( rst_n                  ),
     .imem_en          ( imem_en                ),
+    .imem_ready       ( imem_ready             ),
     .imem_addr        ( pc[31:0]               ),
     .imem_instr       ( imem_instr[31:0]       ),
+    .dmem_en          ( dmem_en                ),
+    .dmem_ready       ( dmem_ready             ),
     .dmem_read        ( dmem_read              ),
     .dmem_write       ( dmem_write             ),
     .dmem_funct3      ( dmem_funct3[2:0]       ),
@@ -77,8 +83,10 @@ module rv32_top # (
     .INIT_FILE       ( INIT_FILE            )
   ) u_imem (
     .clk   ( clk              ),
+    .rst_n ( rst_n            ),
     .en    ( imem_en          ),
     .addr  ( pc[31:0]         ),
+    .ready ( imem_ready       ),
     .instr ( imem_instr[31:0] )
   );
 
@@ -87,11 +95,13 @@ module rv32_top # (
   ) u_dmem (
     .clk        ( clk                   ),
     .rst_n      ( rst_n                 ),
+    .en         ( dmem_en               ),
     .mem_read   ( dmem_read             ),
     .mem_write  ( dmem_write            ),
     .funct3     ( dmem_funct3[2:0]      ),
     .addr       ( dmem_addr[31:0]       ),
     .store_data ( dmem_store_data[31:0] ),
+    .ready      ( dmem_ready            ),
     .load_data  ( dmem_load_data[31:0]  )
   );
 

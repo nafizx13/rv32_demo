@@ -9,6 +9,7 @@
 module rv32_ex_mem_reg (
   input  logic        clk,            // Clock
   input  logic        rst_n,          // Active-low asynchronous reset
+  input  logic        en,             // 0: a memory is not ready, keep everything
   input  logic        ex_reg_write,   // Write rd
   input  logic        ex_mem_read,    // Load
   input  logic        ex_mem_write,   // Store
@@ -43,7 +44,7 @@ module rv32_ex_mem_reg (
   ) u_control (
     .clk   ( clk            ),
     .rst_n ( rst_n          ),
-    .en    ( 1'b1           ),
+    .en    ( en             ),
     .d     ( control[3:0]   ),
     .q     ( control_q[3:0] )
   );
@@ -64,7 +65,7 @@ module rv32_ex_mem_reg (
   ) u_data (
     .clk   ( clk           ),
     .rst_n ( rst_n         ),
-    .en    ( 1'b1          ),
+    .en    ( en            ),
     .d     ( data[105:0]   ),
     .q     ( data_q[105:0] )
   );

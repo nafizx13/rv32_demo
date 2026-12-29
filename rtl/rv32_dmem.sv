@@ -1,13 +1,16 @@
 //------------------------------------------------------------------------------
 // Block       : rv32_dmem
 // Type        : Sequential write, sequential read
-// Instantiates: decoder_w_en, dff, mux, ram
+// Instantiates: decoder_w_en, dff, mux, ram, rv32_random_wait (simulation only)
 // Description :
 //   Data memory for loads and stores of bytes, halfwords and words.
 //   - Store: sb, sh, sw write at the rising clock edge when mem_write = 1
+//            and en = 1
 //   - Load : lb, lh, lw, lbu, lhu give load_data one clock cycle later. The
 //            address is given in the memory stage, and the value is there in
 //            write-back
+//   ready = 0 means that the last load or store is not finished. This memory is
+//   always ready, but a memory behind a bus will not be.
 //   Little-endian: the lowest byte of a word is at the lowest address.
 //   Size: 2**WORD_ADDR_WIDTH words. The default is 1024 (4 KB). Addresses above
 //   the size wrap around to the start.
@@ -19,11 +22,13 @@ module rv32_dmem # (
 )(
   input  logic        clk,        // Clock
   input  logic        rst_n,      // Active-low asynchronous reset
+  input  logic        en,         // 0: do nothing and keep the old load_data
   input  logic        mem_read,   // Load, from the decoder
   input  logic        mem_write,  // Store, from the decoder
   input  logic [2:0]  funct3,     // Size, and signed or unsigned
   input  logic [31:0] addr,       // Byte address, from the ALU
   input  logic [31:0] store_data, // Value to store, from rs2
+  output logic        ready,      // 1: the last access is finished, and a new one can start
   output logic [31:0] load_data   // Loaded value, extended to 32 bits, one clock edge later
 );
 
@@ -75,7 +80,7 @@ module rv32_dmem # (
     endcase
   end
 
-  assign byte_we[3:0] = byte_en[3:0] & {4{mem_write}};
+  assign byte_we[3:0] = byte_en[3:0] & {4{mem_write & en}};
 
   // Logic 3: Storage
   // Four RAMs side by side, one per byte of the word, each with its own write
@@ -90,6 +95,7 @@ module rv32_dmem # (
         .ADDR_WIDTH ( WORD_ADDR_WIDTH )
       ) u_ram (
         .clk  ( clk                            ),
+        .en   ( en                             ),
         .we   ( byte_we[i]                     ),
         .addr ( word_addr[WORD_ADDR_WIDTH-1:0] ),
         .d    ( ram_wdata[8*i +: 8]            ),
@@ -100,7 +106,7 @@ module rv32_dmem # (
 
   // Logic 4: Remember the load
   // The RAMs answer one clock cycle later. By then the address belongs to the next
-  // instruction, so everything that the load still needs is kept for one cycle.
+  // instruction, so everything that the load still needs is kept until en = 1 again.
   logic       mem_read_q;
   logic [2:0] funct3_q;
   logic [1:0] offset_q;
@@ -116,7 +122,7 @@ module rv32_dmem # (
   ) u_load_info (
     .clk   ( clk              ),
     .rst_n ( rst_n            ),
-    .en    ( 1'b1             ),
+    .en    ( en               ),
     .d     ( load_info[5:0]   ),
     .q     ( load_info_q[5:0] )
   );
@@ -152,6 +158,7 @@ module rv32_dmem # (
   logic        byte_fill;
   logic        half_fill;
   logic [31:0] load_ext;
+  logic [31:0] load_value; // Loaded value, or 0 if it is not a load
 
   assign byte_fill = load_byte[7]  & ~funct3_q[2];
   assign half_fill = load_half[15] & ~funct3_q[2];
@@ -165,6 +172,28 @@ module rv32_dmem # (
     endcase
   end
 
-  assign load_data[31:0] = mem_read_q ? load_ext[31:0] : 32'd0;
+  assign load_value[31:0] = mem_read_q ? load_ext[31:0] : 32'd0;
+
+  // Logic 7: Ready
+  // With RV32_RANDOM_WAIT, the memory is slow, and gives x until it is ready.
+`ifdef RV32_RANDOM_WAIT
+  logic start; // A load or store starts at this clock edge
+
+  assign start = en & (mem_read | mem_write);
+
+  rv32_random_wait # (
+    .SEED ( 16'h5EED )
+  ) u_random_wait (
+    .clk   ( clk   ),
+    .rst_n ( rst_n ),
+    .start ( start ),
+    .ready ( ready )
+  );
+
+  assign load_data[31:0] = ready ? load_value[31:0] : 32'bx;
+`else
+  assign ready           = 1'b1;
+  assign load_data[31:0] = load_value[31:0];
+`endif
 
 endmodule

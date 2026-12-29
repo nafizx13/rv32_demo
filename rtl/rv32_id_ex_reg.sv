@@ -10,6 +10,7 @@
 module rv32_id_ex_reg (
   input  logic        clk,          // Clock
   input  logic        rst_n,        // Active-low asynchronous reset
+  input  logic        en,           // 0: a memory is not ready, keep everything
   input  logic        bubble,       // 1: put an empty instruction into execute
   input  logic        id_reg_write, // Write rd
   input  logic        id_mem_read,  // Load
@@ -67,7 +68,7 @@ module rv32_id_ex_reg (
   ) u_control (
     .clk   ( clk            ),
     .rst_n ( rst_n          ),
-    .en    ( 1'b1           ),
+    .en    ( en             ),
     .d     ( control[5:0]   ),
     .q     ( control_q[5:0] )
   );
@@ -92,7 +93,7 @@ module rv32_id_ex_reg (
   ) u_data (
     .clk   ( clk           ),
     .rst_n ( rst_n         ),
-    .en    ( 1'b1          ),
+    .en    ( en            ),
     .d     ( data[186:0]   ),
     .q     ( data_q[186:0] )
   );
