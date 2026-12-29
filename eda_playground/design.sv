@@ -18,6 +18,7 @@
 `include "rv32_imm_gen.sv"
 `include "rv32_instruction_decoder.sv"
 `include "rv32_branch_unit.sv"
+`include "rv32_csr.sv"
 `include "rv32_random_wait.sv"
 `include "rv32_imem.sv"
 `include "rv32_dmem.sv"

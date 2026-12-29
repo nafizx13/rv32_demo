@@ -3,10 +3,12 @@ PASS: all register file checks passed
 PASS: all 10502 ALU checks passed
 logs/basic_test.log:TEST PASSED: 8 instructions in 16 cycles, 1679 checks, 0 errors
 logs/full_test.log:TEST PASSED: 362 instructions in 482 cycles, 20445 checks, 0 errors
+logs/csr_test.log:TEST PASSED: 99 instructions in 107 cycles, 5492 checks, 0 errors
 logs/basic_test_wait.log:TEST PASSED: 8 instructions in 28 cycles, 2111 checks, 0 errors
 logs/full_test_wait.log:TEST PASSED: 362 instructions in 875 cycles, 34593 checks, 0 errors
-PASS: seeds 1 to 100, 44428 instructions, no differences
-PASS: seeds 1 to 100, 44428 instructions, no differences, slow memories
+logs/csr_test_wait.log:TEST PASSED: 99 instructions in 187 cycles, 8372 checks, 0 errors
+PASS: seeds 1 to 100, 46583 instructions, no differences
+PASS: seeds 1 to 100, 46583 instructions, no differences, slow memories
 PASS: all 41 official RV32I tests passed
 PASS: all 41 official RV32I tests passed, slow memories
 ALL PASSED

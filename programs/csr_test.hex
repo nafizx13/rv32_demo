@@ -1,0 +1,120 @@
+// Test program for the CSRs: the six CSR instructions, every CSR, the bits that
+// can't be written, the counters, forwarding, and illegal accesses.
+// Code      Address  Instruction                  Result
+
+// 1. Values after reset
+300020F3 // 0000          csrrs x1, mstatus, x0        x1 = 6144
+30102173 // 0004          csrrs x2, misa, x0           x2 = 0x40000100
+304021F3 // 0008          csrrs x3, mie, x0            x3 = 0
+30502273 // 000C          csrrs x4, mtvec, x0          x4 = 0
+340022F3 // 0010          csrrs x5, mscratch, x0       x5 = 0
+34102373 // 0014          csrrs x6, mepc, x0           x6 = 0
+342023F3 // 0018          csrrs x7, mcause, x0         x7 = 0
+34302473 // 001C          csrrs x8, mtval, x0          x8 = 0
+344024F3 // 0020          csrrs x9, mip, x0            x9 = 0
+F1402573 // 0024          csrrs x10, mhartid, x0       x10 = 0
+F11025F3 // 0028          csrrs x11, mvendorid, x0     x11 = 0
+31002673 // 002C          csrrs x12, mstatush, x0      x12 = 0
+
+// 2. The six instructions
+0F000093 // 0030          addi x1, x0, 0x0F0           x1 = 240
+34009173 // 0034          csrrw x2, mscratch, x1       x2 = 0
+00F00193 // 0038          addi x3, x0, 0x00F           x3 = 15
+3401A273 // 003C          csrrs x4, mscratch, x3       x4 = 240
+03C00293 // 0040          addi x5, x0, 0x03C           x5 = 60
+3402B373 // 0044          csrrc x6, mscratch, x5       x6 = 255
+340AD3F3 // 0048          csrrwi x7, mscratch, 21      x7 = 195
+34056473 // 004C          csrrsi x8, mscratch, 10      x8 = 21
+3401F4F3 // 0050          csrrci x9, mscratch, 3       x9 = 31
+34002573 // 0054          csrrs x10, mscratch, x0      x10 = 28
+
+// 3. Set and clear with rs1 = 0 only read, but csrrw x0 writes 0
+FFF00093 // 0058          addi x1, x0, -1              x1 = -1
+34009073 // 005C          csrrw x0, mscratch, x1       writes only the CSR
+34002173 // 0060          csrrs x2, mscratch, x0       x2 = -1
+340031F3 // 0064          csrrc x3, mscratch, x0       x3 = -1
+34006273 // 0068          csrrsi x4, mscratch, 0       x4 = -1
+340072F3 // 006C          csrrci x5, mscratch, 0       x5 = -1
+34001373 // 0070          csrrw x6, mscratch, x0       x6 = -1
+340023F3 // 0074          csrrs x7, mscratch, x0       x7 = 0
+
+// 4. Bits that can't be written
+30009073 // 0078          csrrw x0, mstatus, x1        writes only the CSR
+30002173 // 007C          csrrs x2, mstatus, x0        x2 = 6280
+30101073 // 0080          csrrw x0, misa, x0           writes only the CSR
+301021F3 // 0084          csrrs x3, misa, x0           x3 = 0x40000100
+30409073 // 0088          csrrw x0, mie, x1            writes only the CSR
+30402273 // 008C          csrrs x4, mie, x0            x4 = 2184
+30509073 // 0090          csrrw x0, mtvec, x1          writes only the CSR
+305022F3 // 0094          csrrs x5, mtvec, x0          x5 = -4
+34109073 // 0098          csrrw x0, mepc, x1           writes only the CSR
+34102373 // 009C          csrrs x6, mepc, x0           x6 = -4
+34209073 // 00A0          csrrw x0, mcause, x1         writes only the CSR
+342023F3 // 00A4          csrrs x7, mcause, x0         x7 = -1
+34309073 // 00A8          csrrw x0, mtval, x1          writes only the CSR
+34302473 // 00AC          csrrs x8, mtval, x0          x8 = -1
+34409073 // 00B0          csrrw x0, mip, x1            writes only the CSR
+344024F3 // 00B4          csrrs x9, mip, x0            x9 = 0
+B0309073 // 00B8          csrrw x0, mhpmcounter3, x1   writes only the CSR
+B0302573 // 00BC          csrrs x10, mhpmcounter3, x0  x10 = 0
+33F09073 // 00C0          csrrw x0, mhpmevent31, x1    writes only the CSR
+33F025F3 // 00C4          csrrs x11, mhpmevent31, x0   x11 = 0
+30047673 // 00C8          csrrci x12, mstatus, 8       x12 = 6280
+300026F3 // 00CC          csrrs x13, mstatus, x0       x13 = 6272
+
+// 5. Forwarding: the old value is used at once, and a new value was just made
+06400093 // 00D0          addi x1, x0, 100             x1 = 100
+34009073 // 00D4          csrrw x0, mscratch, x1       writes only the CSR
+34002173 // 00D8          csrrs x2, mscratch, x0       x2 = 100
+002101B3 // 00DC          add x3, x2, x2               x3 = 200
+00118213 // 00E0          addi x4, x3, 1               x4 = 201
+340212F3 // 00E4          csrrw x5, mscratch, x4       x5 = 100
+34029373 // 00E8          csrrw x6, mscratch, x5       x6 = 201
+340313F3 // 00EC          csrrw x7, mscratch, x6       x7 = 100
+3403A473 // 00F0          csrrs x8, mscratch, x7       x8 = 201
+04802023 // 00F4          sw x8, 64(x0)                memory[64] = 0xC9
+04002483 // 00F8          lw x9, 64(x0)                x9 = 201
+34049573 // 00FC          csrrw x10, mscratch, x9      x10 = 237
+00850463 // 0100          beq x10, x8, ok              not taken
+340FD073 // 0104          csrrwi x0, mscratch, 31      writes only the CSR
+340025F3 // 0108  ok:     csrrs x11, mscratch, x0      x11 = 31
+
+// 6. minstret: exact, and a jump does not count what it throws away
+B02020F3 // 010C          csrrs x1, minstret, x0       x1 = 67
+B0202173 // 0110          csrrs x2, minstret, x0       x2 = 68
+401101B3 // 0114          sub x3, x2, x1               x3 = 1
+00C0006F // 0118          jal x0, skip                 jump to 0124
+00100213 // 011C          addi x4, x0, 1               skipped
+00200213 // 0120          addi x4, x0, 2               skipped
+B02022F3 // 0124  skip:   csrrs x5, minstret, x0       x5 = 71
+40228333 // 0128          sub x6, x5, x2               x6 = 3
+B0205073 // 012C          csrrwi x0, minstret, 0       writes only the CSR
+B02023F3 // 0130          csrrs x7, minstret, x0       x7 = 0
+FFF00413 // 0134          addi x8, x0, -1              x8 = -1
+B0241073 // 0138          csrrw x0, minstret, x8       writes only the CSR
+B02024F3 // 013C          csrrs x9, minstret, x0       x9 = -1
+B0202573 // 0140          csrrs x10, minstret, x0      x10 = 0
+B82025F3 // 0144          csrrs x11, minstreth, x0     x11 = 1
+
+// 7. mcycle: counts all the time
+B00020F3 // 0148          csrrs x1, mcycle, x0         x1 = clock cycles
+B0002173 // 014C          csrrs x2, mcycle, x0         x2 = clock cycles
+0020B1B3 // 0150          sltu x3, x1, x2              x3 = 1
+B8002273 // 0154          csrrs x4, mcycleh, x0        x4 = clock cycles
+B0005073 // 0158          csrrwi x0, mcycle, 0         writes only the CSR
+B00022F3 // 015C          csrrs x5, mcycle, x0         x5 = clock cycles
+0142B313 // 0160          sltiu x6, x5, 20             x6 = 1
+
+// 8. Illegal: these change nothing
+04D00093 // 0164          addi x1, x0, 77              x1 = 77
+34009073 // 0168          csrrw x0, mscratch, x1       writes only the CSR
+F1409073 // 016C          csrrw x0, mhartid, x1: read-only illegal, changes nothing
+F1416173 // 0170          csrrsi x2, mhartid, 2: read-only illegal, changes nothing
+7C009173 // 0174          csrrw x2, 0x7C0, x1: does not exist illegal, changes nothing
+30202173 // 0178          csrrs x2, medeleg, x0: does not exist illegal, changes nothing
+B0102173 // 017C          csrrs x2, 0xB01, x0: does not exist illegal, changes nothing
+C0002173 // 0180          csrrs x2, cycle, x0: does not exist illegal, changes nothing
+3400C173 // 0184          funct3 = 4: not an instruction illegal, changes nothing
+340021F3 // 0188          csrrs x3, mscratch, x0       x3 = 77
+B0202273 // 018C          csrrs x4, minstret, x0       x4 = 12
+0000006F // 0190  stop:   jal x0, stop                 end: jumps to itself

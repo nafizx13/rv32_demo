@@ -13,18 +13,13 @@
 //   not forwarded to the ALU, because memory and ALU in one cycle would make the
 //   clock slow. The register file passes it on in write-back (bypass).
 //------------------------------------------------------------------------------
-module rv32_hazard_unit
-  import rv32_pkg::*;
-(
+module rv32_hazard_unit (
   input  logic        pipe_en,      // 0: a memory is not ready, the whole pipeline stands still
   input  logic        id_valid,     // There is an instruction in decode
-  input  logic        id_illegal,   // It is not valid
   input  logic [4:0]  id_rs1,       // Its first source register
   input  logic [4:0]  id_rs2,       // Its second source register
-  input  logic [1:0]  id_alu_a_sel, // ALU input A, A_*
-  input  logic        id_alu_b_sel, // ALU input B, B_*
-  input  logic        id_mem_write, // It is a store
-  input  logic        id_branch,    // It is a conditional branch
+  input  logic        id_uses_rs1,  // It needs the value of rs1
+  input  logic        id_uses_rs2,  // It needs the value of rs2
   input  logic        ex_mem_read,  // The instruction in execute is a load
   input  logic [4:0]  ex_rd,        // Its destination register
   input  logic        mem_mem_read, // The instruction in memory is a load
@@ -36,17 +31,13 @@ module rv32_hazard_unit
 );
 
   // Logic 1: Which registers does the instruction in decode need?
-  //   rs1: ALU input A, or a branch comparison
-  //   rs2: ALU input B, a branch comparison, or the value of a store
-  // Other instructions have a part of their constant in these bits, and must not
-  // wait. x0 is always 0, so nobody waits for it.
-  logic valid;
+  // The decoder knows which source fields are real registers. x0 is always 0, so
+  // nobody waits for it.
   logic needs_rs1;
   logic needs_rs2;
 
-  assign valid     = id_valid & ~id_illegal;
-  assign needs_rs1 = valid & (id_rs1[4:0] != 5'd0) & ((id_alu_a_sel[1:0] == A_RS1) | id_branch);
-  assign needs_rs2 = valid & (id_rs2[4:0] != 5'd0) & ((id_alu_b_sel == B_RS2) | id_branch | id_mem_write);
+  assign needs_rs1 = id_valid & id_uses_rs1 & (id_rs1[4:0] != 5'd0);
+  assign needs_rs2 = id_valid & id_uses_rs2 & (id_rs2[4:0] != 5'd0);
 
   // Logic 2: Is the register one that is being loaded?
   // If the instruction in execute overwrites a register that the one in memory is

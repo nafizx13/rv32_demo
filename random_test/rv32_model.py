@@ -47,6 +47,56 @@ def enc_j(rd, imm):
 def addi(rd, rs1, imm):
     return enc_i(0x13, 0, rd, rs1, imm)
 
+def csr_op(f3, rd, adr, src):                # src: register or 5-bit constant
+    return enc_i(0x73, f3, rd, src, adr)
+
+
+# ---------------------------------------------------------------- CSRs
+MCYCLE, MCYCLEH, MINSTRET, MINSTRETH = 0xB00, 0xB80, 0xB02, 0xB82
+
+# Machine mode CSRs: address -> (bits that can be written, bits that are always 1)
+CSRS = {0x300: (0x00000088, 0x00001800),     # mstatus: MPIE and MIE, MPP is always 3
+        0x301: (0, 0x40000100),              # misa: RV32I
+        0x304: (0x00000888, 0),              # mie: external, timer, software
+        0x305: (0xFFFFFFFC, 0),              # mtvec: direct mode only
+        0x310: (0, 0),                       # mstatush
+        0x340: (MASK, 0),                    # mscratch
+        0x341: (0xFFFFFFFC, 0),              # mepc: a multiple of 4
+        0x342: (MASK, 0),                    # mcause
+        0x343: (MASK, 0),                    # mtval
+        0x344: (0, 0)}                       # mip: no interrupts yet
+CSRS.update({a: (0, 0) for a in range(0xF11, 0xF16)})          # ID registers
+CSRS.update({base + n: (0, 0) for base in (0xB00, 0xB80, 0x320) for n in range(3, 32)})
+COUNTERS = (MCYCLE, MCYCLEH, MINSTRET, MINSTRETH)
+
+class Csrs:
+    def __init__(self):
+        self.value = dict.fromkeys(CSRS, 0)
+        self.count = {MCYCLE: 0, MINSTRET: 0}   # 64 bits each
+
+    def legal(self, f3, adr, src):
+        write = f3 & 3 == 1 or src != 0
+        return (adr in CSRS or adr in COUNTERS) and not (write and adr >> 10 == 3)
+
+    def read(self, adr):
+        if adr in COUNTERS:
+            return self.count[adr & ~0x80] >> (32 if adr & 0x80 else 0) & MASK
+        mask, ones = CSRS[adr]
+        return self.value[adr] & mask | ones
+
+    def write(self, adr, value):
+        if adr in COUNTERS:
+            low = adr & ~0x80
+            old = self.count[low]
+            self.count[low] = (value << 32 | old & MASK if adr & 0x80 else old >> 32 << 32 | value)
+        else:
+            self.value[adr] = value
+
+    def step(self, illegal):
+        """One instruction is finished. The model has no pipeline, so its mcycle is wrong."""
+        self.count[MCYCLE] += 1
+        self.count[MINSTRET] += not illegal
+
 
 # ---------------------------------------------------------------- generator
 def generate(seed):
@@ -60,6 +110,7 @@ def generate(seed):
     """
     rnd = random.Random(seed)
     recent = [1, 2, 3]                       # Last destination registers, newest first
+    last_csr = 0x340
 
     def reg():                               # Source register
         if rnd.random() < 0.5:
@@ -80,7 +131,7 @@ def generate(seed):
     while size < NUM_INSTR:
         kind = rnd.choice(["op", "op", "op", "opi", "opi", "load", "load", "load", "store",
                            "store", "branch", "branch", "jal", "jalr", "upper", "loop", "other",
-                           "pointer", "pointer"])
+                           "pointer", "pointer", "csr", "csr"])
         skip = rnd.randrange(1, 9)           # Jump this many blocks forward
         far = rnd.randrange(300, 560) if rnd.random() < 0.05 else skip  # Long jump
         if kind == "op":
@@ -110,7 +161,11 @@ def generate(seed):
         elif kind == "jal":
             blk = [("jal", dst(), far)]
         elif kind == "jalr":                 # Odd targets test that bit 0 is cleared
-            blk = [enc_u(0x17, TMP, 0), ("jalr", dst(), skip, rnd.randrange(2))]
+            blk = [enc_u(0x17, TMP, 0)]
+            if rnd.random() < 0.5:           # The address was just loaded, as in a return
+                at = rnd.randrange(-16, 16) * 4
+                blk += [enc_s(2, BASE, TMP, at), addi(TMP, 0, 0), enc_i(0x03, 2, TMP, BASE, at)]
+            blk.append(("jalr", dst(), skip, rnd.randrange(2), 4 * len(blk)))
         elif kind == "upper":
             blk = [enc_u(rnd.choice([0x37, 0x17]), dst(), rnd.getrandbits(20))]
         elif kind == "loop":                 # Runs 2 to 5 times, branches backward
@@ -131,13 +186,34 @@ def generate(seed):
             blk += [enc_i(0x03, f3, val, ptr, off) if rnd.random() < 0.5
                     else enc_s(f3, ptr, reg(), off)]
             recent[:] = [val, ptr, recent[0]]
+        elif kind == "csr":                  # Never mcycle: the model can't know its value
+            blk = []
+            for _ in range(rnd.choice([1, 1, 2, 3])):
+                r = rnd.random()
+                if r < 0.5:                  # Often the same CSR again
+                    adr = last_csr
+                elif r < 0.9:
+                    adr = rnd.choice([0x300, 0x304, 0x305, 0x340, 0x341, 0x342, 0x343, MINSTRET, MINSTRETH])
+                else:                        # Read-only, always 0, or it does not exist
+                    adr = rnd.choice([0x301, 0x310, 0x344, 0xF11, 0xF14, 0xF15, 0xB03, 0xB9F, 0x323,
+                                      0x33F, 0x302, 0x306, 0x320, 0x345, 0x3A0, 0x7C0, 0xB01, 0xB81,
+                                      0xC00, 0xF10, 0xF16, rnd.choice(range(0xC00))])
+                    if adr in (MCYCLE, MCYCLEH):
+                        adr = 0x340
+                last_csr = adr
+                f3 = rnd.choice([1, 2, 3, 5, 6, 7])
+                src = 0 if rnd.random() < 0.2 else rnd.randrange(32) if f3 & 4 else reg()
+                blk.append(csr_op(f3, dst(), adr, src))
         else:                                # fence, or an illegal instruction
             blk = [rnd.choice([0x0000000F, 0x0000100F, 0x00000073, 0x00100073,
                                0x02208133, 0x00000000, 0xFFFFFFFF, 0x00003003, 0x00002063])]
         blocks.append(blk)
         size += len(blk)
     num = len(blocks)
-    blocks.append([enc_j(0, 0)])             # The end: jal x0, 0 jumps to itself
+    # The end: read every CSR once more, then jal x0, 0 jumps to itself
+    blocks.append([csr_op(2, 1 + n, adr, 0) for n, adr in enumerate(
+        a for a in sorted(CSRS) if 0x300 <= a < 0x320 or a >> 4 == 0x34)]
+        + [csr_op(2, 20, MINSTRET, 0), csr_op(2, 21, MINSTRETH, 0), enc_j(0, 0)])
 
     start, pos = [], 0
     for blk in blocks:
@@ -153,8 +229,8 @@ def generate(seed):
                     ins = enc_b(ins[1], ins[2], ins[3], target(b, ins[4]) - pc)
                 elif ins[0] == "jal":
                     ins = enc_j(ins[1], target(b, ins[2]) - pc)
-                else:                        # jalr: x30 holds pc - 4
-                    ins = enc_i(0x67, 0, ins[1], TMP, target(b, ins[2]) - (pc - 4) + ins[3])
+                else:                        # jalr: x30 holds the address of the block
+                    ins = enc_i(0x67, 0, ins[1], TMP, target(b, ins[2]) - (pc - ins[4]) + ins[3])
             prog.append(ins)
     return prog
 
@@ -177,13 +253,13 @@ def taken(f3, a, b):
 
 def run(prog, max_cycles):
     """Execute the program. Return one trace line per instruction, and the final state."""
-    x, mem, pc, trace = [0] * 32, bytearray(MEM_BYTES), 0, []
+    x, mem, pc, trace, csrs = [0] * 32, bytearray(MEM_BYTES), 0, [], Csrs()
     for _ in range(max_cycles):
         w = prog[pc // 4]
         op, rd, f3, f7 = w & 127, w >> 7 & 31, w >> 12 & 7, w >> 25
         a, b = x[w >> 15 & 31], x[w >> 20 & 31]
         imm_i, nxt = signed(w >> 20, 12), (pc + 4) & MASK
-        result = store = None
+        result = store = csr_new = None
         illegal = 0
         if op == 0x33 and (f7 == 0 or (f7 == 0x20 and f3 in (0, 5))):
             result = alu(f3, a, b, f7 == 0x20)
@@ -210,6 +286,14 @@ def run(prog, max_cycles):
             adr, size = (a + signed(f7 << 5 | rd, 12)) & MASK, 1 << f3
             mem[adr:adr + size] = (b & ((1 << 8 * size) - 1)).to_bytes(size, "little")
             store = (adr, b)
+        elif op == 0x73 and f3 & 3 and csrs.legal(f3, w >> 20, w >> 15 & 31):  # CSR instructions
+            src = w >> 15 & 31
+            operand = src if f3 & 4 else a
+            result = csrs.read(w >> 20)
+            if f3 & 3 == 1:
+                csr_new = operand
+            elif src != 0:
+                csr_new = result | operand if f3 & 3 == 2 else result & ~operand
         elif op == 0x0F and f3 < 2:                        # fence, fence.i
             pass
         else:
@@ -220,6 +304,9 @@ def run(prog, max_cycles):
             store is not None, *(store or (0, 0)), illegal))
         if we and rd:
             x[rd] = result
+        csrs.step(illegal)                                 # The write comes after counting
+        if csr_new is not None:
+            csrs.write(w >> 20, csr_new)
         if nxt == pc:                                      # jal x0, 0: finished
             break
         pc = nxt
@@ -234,7 +321,9 @@ HAZARDS = ["result used 1 instruction later", "result used 2 instructions later"
            "load, used at once by a branch", "load, used at once as store value",
            "load, used at once as address", "written twice, then read (newest wins)",
            "x0 written, then read (must be 0)", "return address used at once",
-           "taken branch or jump"]
+           "taken branch or jump", "CSR written, then read at once",
+           "old CSR value used at once", "new value for a CSR used at once",
+           "load, used at once as jump address"]
 
 def count_hazards(trace):
     """Count the cases in which a pipeline needs a result before it is stored.
@@ -244,10 +333,11 @@ def count_hazards(trace):
     """
     count, x = [0] * len(HAZARDS), [0] * 32
     last = []                                # (rd, opcode, value, value is new), newest first
+    csr_before = None                        # CSR written by the instruction before
     for n, line in enumerate(trace):
         f = line.split()
         w, op = int(f[1], 16), int(f[1], 16) & 127
-        rs1 = w >> 15 & 31 if op in (0x33, 0x13, 0x03, 0x23, 0x63, 0x67) else None
+        rs1 = w >> 15 & 31 if op in (0x33, 0x13, 0x03, 0x23, 0x63, 0x67) or op == 0x73 and w >> 12 & 7 in (1, 2, 3) else None
         rs2 = w >> 20 & 31 if op in (0x33, 0x23, 0x63) else None
         for is_rs2, reg in enumerate((rs1, rs2)):
             ahead = [k for k, old in enumerate(last) if old[0] == reg]
@@ -261,11 +351,16 @@ def count_hazards(trace):
             count[ahead[0]] += 1
             count[7] += len(ahead) > 1 and last[ahead[0]][2] != last[ahead[1]][2]
             if ahead[0] == 0 and last[0][1] == 0x03:
-                count[4 if op == 0x63 else 6 if op in (0x03, 0x23) and not is_rs2
+                count[4 if op == 0x63 else 14 if op == 0x67 else 6 if op in (0x03, 0x23) and not is_rs2
                       else 5 if op == 0x23 else 3] += 1
             count[9] += ahead[0] == 0 and last[0][1] in (0x6F, 0x67)
+            count[12] += ahead[0] == 0 and last[0][1] == 0x73
+            count[13] += ahead[0] == 0 and op == 0x73
         if n + 1 < len(trace):
             count[10] += int(trace[n + 1].split()[0], 16) != int(f[0], 16) + 4
+        is_csr = op == 0x73 and f[8] == "0"
+        count[11] += is_csr and csr_before == w >> 20
+        csr_before = w >> 20 if is_csr and (w >> 12 & 3 == 1 or w >> 15 & 31) else None
         rd, value = int(f[3]) if f[2] == "1" else None, int(f[4], 16)
         last.insert(0, (rd, op, value, rd is not None and x[rd] != value))
         del last[3:]

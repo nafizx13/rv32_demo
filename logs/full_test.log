@@ -412,7 +412,7 @@ x28 = 436
 x29 = 473
 x30 = 510
 x31 = -795
-Coverage: 37 of 37 instructions used, plus 1 fence and 7 illegal
+Coverage: 37 of 37 instructions used, plus 1 fence, 0 CSR and 7 illegal
   beq   taken 2, not taken 1
   bne   taken 13, not taken 3
   blt   taken 10, not taken 3
@@ -420,4 +420,4 @@ Coverage: 37 of 37 instructions used, plus 1 fence and 7 illegal
   bltu  taken 7, not taken 5
   bgeu  taken 2, not taken 1
 TEST PASSED: 362 instructions in 482 cycles, 20445 checks, 0 errors
-tb/testbench.sv:591: $finish called at 4830000 (1ps)
+tb/testbench.sv:699: $finish called at 4830000 (1ps)

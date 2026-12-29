@@ -36,6 +36,8 @@ module testbench;
   localparam MAX_CYCLES = 20000; // Stop a program that never ends
   localparam MAX_WAIT   = 100;   // Stop if no instruction finishes for this many cycles
   localparam MAX_PRINT  = 500;   // Print only this many instructions
+  localparam MCYCLE_TOL = 12;    // mcycle is read before the instruction finishes. It may be
+                                 // this many cycles away from the count of the testbench
 
   // --------------------------------------------------------------------------
   // CPU
@@ -86,6 +88,10 @@ module testbench;
   logic [31:0] m_x    [0:31];   // Registers
   logic [7:0]  m_mem  [0:4095]; // Data memory, one byte per address
   logic [31:0] m_pc;
+  logic [31:0] m_csr  [0:4095]; // Written value of every CSR, except the counters
+  logic [63:0] m_instret;       // Finished instructions
+  logic signed [63:0] m_cycle_base; // mcycle = m_cycle_base + cycles since m_cycle_start
+  integer      m_cycle_start;
 
   // Expected result of the current instruction
   logic [31:0] e_pc;
@@ -101,7 +107,47 @@ module testbench;
   logic        e_misaligned;
   logic        e_jump;          // The CPU must jump
   logic [31:0] e_next_pc;
+  logic        e_csr;           // CSR instruction
+  logic        e_csr_write;     // It also writes the CSR
+  logic [11:0] e_csr_addr;
+  logic [31:0] e_csr_value;     // New value
   string       e_name;          // Instruction name, for messages
+
+  localparam MCYCLE = 12'hB00, MCYCLEH = 12'hB80, MINSTRET = 12'hB02, MINSTRETH = 12'hB82;
+
+  // Does the CSR exist? Machine mode only
+  function csr_exists(input logic [11:0] adr);
+    case (adr)
+      12'h300, 12'h301, 12'h304, 12'h305, 12'h310, 12'h340, 12'h341, 12'h342, 12'h343, 12'h344,
+      MCYCLE, MCYCLEH, MINSTRET, MINSTRETH,
+      12'hF11, 12'hF12, 12'hF13, 12'hF14, 12'hF15: csr_exists = 1'b1;
+      default: csr_exists = (adr >= 12'hB03 && adr <= 12'hB1F) || (adr >= 12'hB83 && adr <= 12'hB9F)
+                         || (adr >= 12'h323 && adr <= 12'h33F);
+    endcase
+  endfunction
+
+  // mcycle as the testbench counts it, for the instruction that finishes now
+  function [63:0] cycle_count(input integer offset);
+    cycle_count = m_cycle_base + cycle - m_cycle_start + offset;
+  endfunction
+
+  // Value that a program reads. Some bits can't be written
+  function [31:0] csr_value(input logic [11:0] adr);
+    case (adr)
+      12'h300:   csr_value = (m_csr[adr] & 32'h0000_0088) | 32'h0000_1800; // mstatus: MPP is always 3
+      12'h301:   csr_value = 32'h4000_0100;                                // misa: RV32I
+      12'h304:   csr_value = m_csr[adr] & 32'h0000_0888;                   // mie
+      12'h305:   csr_value = m_csr[adr] & 32'hFFFF_FFFC;                   // mtvec: direct mode only
+      12'h341:   csr_value = m_csr[adr] & 32'hFFFF_FFFC;                   // mepc
+      12'h340, 12'h342, 12'h343: csr_value = m_csr[adr];                   // mscratch, mcause, mtval
+      MINSTRET:  csr_value = m_instret[31:0];
+      MINSTRETH: csr_value = m_instret[63:32];
+      // The model does not know how long the CPU takes, so it uses the value of the CPU.
+      // check_instruction looks if it is possible
+      MCYCLE, MCYCLEH: csr_value = retire_rd_data;
+      default:   csr_value = 32'd0;
+    endcase
+  endfunction
 
   task model_predict;
     logic        [31:0] w;
@@ -143,6 +189,10 @@ module testbench;
       e_mem_value  = 32'd0;
       e_mem_size   = 4;
       e_misaligned = 1'b0;
+      e_csr        = 1'b0;
+      e_csr_write  = 1'b0;
+      e_csr_addr   = w[31:20];
+      e_csr_value  = 32'd0;
       e_next_pc    = m_pc + 32'd4;
 
       casez (w)
@@ -204,8 +254,37 @@ module testbench;
         // fence and fence.i do nothing in this CPU
         32'b????????????_?????_00?_?????_0001111: e_name = "fence";
 
+        // CSR instructions
+        32'b????????????_?????_001_?????_1110011: begin e_name = "csrrw";  e_csr = 1; end
+        32'b????????????_?????_010_?????_1110011: begin e_name = "csrrs";  e_csr = 1; end
+        32'b????????????_?????_011_?????_1110011: begin e_name = "csrrc";  e_csr = 1; end
+        32'b????????????_?????_101_?????_1110011: begin e_name = "csrrwi"; e_csr = 1; a = {27'd0, w[19:15]}; end
+        32'b????????????_?????_110_?????_1110011: begin e_name = "csrrsi"; e_csr = 1; a = {27'd0, w[19:15]}; end
+        32'b????????????_?????_111_?????_1110011: begin e_name = "csrrci"; e_csr = 1; a = {27'd0, w[19:15]}; end
+
         default: e_illegal = 1'b1;
       endcase
+
+      // CSR instructions: rd gets the old value. Set and clear with rs1 = 0 do not write.
+      // Illegal: the CSR does not exist, or a write to a read-only one (address C00 to FFF)
+      if (e_csr) begin
+        e_csr_write = (w[13:12] == 2'b01) || (w[19:15] != 5'd0);
+        if (!csr_exists(e_csr_addr) || (e_csr_write && e_csr_addr[11:10] == 2'b11)) begin
+          e_name      = "illegal";
+          e_illegal   = 1'b1;
+          e_csr       = 1'b0;
+          e_csr_write = 1'b0;
+        end
+        else begin
+          e_reg_write = 1'b1;
+          e_rd_value  = csr_value(e_csr_addr);
+          case (w[13:12])
+            2'b01:   e_csr_value = a;
+            2'b10:   e_csr_value = e_rd_value | a;
+            default: e_csr_value = e_rd_value & ~a;
+          endcase
+        end
+      end
 
       // Loads: read the bytes one by one, lowest address first
       if (w[6:0] == 7'b0000011 && !e_illegal) begin
@@ -246,6 +325,19 @@ module testbench;
       if (e_mem_write)
         for (k = 0; k < e_mem_size; k = k + 1)
           m_mem[(e_mem_addr + k) & 32'hFFF] = e_mem_value[8*k +: 8];
+      if (!e_illegal) m_instret = m_instret + 64'd1; // The write comes after counting
+      if (e_csr_write)
+        case (e_csr_addr)
+          MINSTRET:        m_instret[31:0]  = e_csr_value;
+          MINSTRETH:       m_instret[63:32] = e_csr_value;
+          MCYCLE, MCYCLEH: begin
+            m_cycle_base  = cycle_count(0);
+            m_cycle_start = cycle;
+            if (e_csr_addr == MCYCLE) m_cycle_base[31:0]  = e_csr_value;
+            else                      m_cycle_base[63:32] = e_csr_value;
+          end
+          default:         m_csr[e_csr_addr] = e_csr_value;
+        endcase
       m_pc = e_next_pc;
     end
   endtask
@@ -284,6 +376,14 @@ module testbench;
         check("register number",     {27'd0, retire_rd},             {27'd0, e_rd});
         check("register value",      retire_rd_data,                 e_rd_value);
       end
+
+      // mcycle: the model uses the value of the CPU, so it must be close to the cycles
+      // that the testbench has counted
+      if (e_csr && e_csr_addr == MCYCLE)
+        check("mcycle is close", {31'd0, retire_rd_data - cycle_count(-MCYCLE_TOL) <= 32'd2 * MCYCLE_TOL}, 32'd1);
+      if (e_csr && e_csr_addr == MCYCLEH)
+        check("mcycleh is close", {31'd0, retire_rd_data === (cycle_count(-MCYCLE_TOL) >> 32)
+                                       || retire_rd_data === (cycle_count(MCYCLE_TOL) >> 32)}, 32'd1);
 
       // 3. Store
       check("memory write enable",   {31'd0, retire_mem_write},      {31'd0, e_mem_write});
@@ -394,6 +494,7 @@ module testbench;
       $write("%s", (errors == 0) ? "ok    " : "ERROR ");
       if (e_reg_write && e_rd != 5'd0) $write("x%0d = %0d ", e_rd, $signed(e_rd_value));
       if (e_mem_write)                 $write("memory[%0d] = %0d ", e_mem_addr, $signed(e_mem_value));
+      if (e_csr_write)                 $write("CSR %03x = %08x ", e_csr_addr, e_csr_value);
       if (e_jump)                      $write("jump to %08x", e_next_pc);
       $write("\n");
     end
@@ -408,6 +509,7 @@ module testbench;
   integer taken    [0:NUM_NAMES-1]; // Branches only
   integer n_fence;
   integer n_illegal;
+  integer n_csr;
 
   // The 37 instructions, 5 letters each, with branches as numbers 0 to 5
   localparam [8*5*NUM_NAMES-1:0] NAMES = {
@@ -433,6 +535,7 @@ module testbench;
         end
       if (e_illegal)         n_illegal = n_illegal + 1;
       if (e_name == "fence") n_fence   = n_fence + 1;
+      if (e_csr)             n_csr     = n_csr + 1;
     end
   endtask
 
@@ -442,8 +545,8 @@ module testbench;
     begin
       n_used = 0;
       for (k = 0; k < NUM_NAMES; k = k + 1) if (used[k] != 0) n_used = n_used + 1;
-      $display("Coverage: %0d of %0d instructions used, plus %0d fence and %0d illegal",
-               n_used, NUM_NAMES, n_fence, n_illegal);
+      $display("Coverage: %0d of %0d instructions used, plus %0d fence, %0d CSR and %0d illegal",
+               n_used, NUM_NAMES, n_fence, n_csr, n_illegal);
       if (n_used != NUM_NAMES) begin
         $write("  Not used, so not tested:");
         for (k = 0; k < NUM_NAMES; k = k + 1) if (used[k] == 0) $write(" %0s", name_of(k));
@@ -484,6 +587,10 @@ module testbench;
     m_pc = 32'd0;
     for (i = 0; i < 32; i = i + 1)   m_x[i]   = 32'd0;
     for (i = 0; i < 4096; i = i + 1) m_mem[i] = 8'd0;
+    for (i = 0; i < 4096; i = i + 1) m_csr[i] = 32'd0;
+    m_instret     = 64'd0;
+    m_cycle_base  = 64'd0;
+    m_cycle_start = 0;
     official = $test$plusargs("official") != 0;
     if (official) $readmemh("data.hex", m_mem);
     for (i = 0; i < 1024; i = i + 1) begin
@@ -499,6 +606,7 @@ module testbench;
     end
     n_fence   = 0;
     n_illegal = 0;
+    n_csr     = 0;
 
     checks = 0;
     errors = 0;

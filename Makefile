@@ -17,7 +17,7 @@ LINT_OFF  := -Wno-DECLFILENAME -Wno-MULTITOP -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
 .PHONY: help all lint test unit random official wave hex synth clean
 
 help:
-	@echo "make all                 lint, unit tests, both programs, random and official"
+	@echo "make all                 lint, unit tests, three programs, random and official"
 	@echo "                         tests, with fast and with slow memories"
 	@echo "                         every log is kept in logs/, start with logs/summary.log"
 	@echo "make lint                check the RTL with Verilator"
@@ -37,8 +37,8 @@ FAILED := rm -f logs/summary.log; exit 1
 
 # Every test keeps its log in logs/. "make all" deletes its old logs first, so an
 # old PASSED cannot be mistaken for a new one when a step fails.
-ALL_LOGS := $(addprefix logs/,lint.log unit_regfile.log unit_alu.log basic_test.log full_test.log random.log official.log \
-              basic_test_wait.log full_test_wait.log random_wait.log official_wait.log summary.log)
+ALL_LOGS := $(addprefix logs/,lint.log unit_regfile.log unit_alu.log basic_test.log full_test.log csr_test.log random.log official.log \
+              basic_test_wait.log full_test_wait.log csr_test_wait.log random_wait.log official_wait.log summary.log)
 
 all: | logs
 	@rm -f $(ALL_LOGS)
@@ -46,16 +46,18 @@ all: | logs
 	@$(MAKE) --no-print-directory unit
 	@$(MAKE) --no-print-directory test HEX=programs/basic_test.hex
 	@$(MAKE) --no-print-directory test HEX=programs/full_test.hex
+	@$(MAKE) --no-print-directory test HEX=programs/csr_test.hex
 	@$(MAKE) --no-print-directory random
 	@$(MAKE) --no-print-directory official
 	@$(MAKE) --no-print-directory test HEX=programs/basic_test.hex WAIT=1
 	@$(MAKE) --no-print-directory test HEX=programs/full_test.hex WAIT=1
+	@$(MAKE) --no-print-directory test HEX=programs/csr_test.hex WAIT=1
 	@$(MAKE) --no-print-directory random WAIT=1
 	@$(MAKE) --no-print-directory official WAIT=1
 	@tail -qn 1 logs/lint.log > logs/summary.log
 	@grep -h PASS logs/unit_regfile.log logs/unit_alu.log >> logs/summary.log
-	@grep -H "TEST PASSED" logs/basic_test.log logs/full_test.log \
-	  logs/basic_test_wait.log logs/full_test_wait.log >> logs/summary.log
+	@grep -H "TEST PASSED" logs/basic_test.log logs/full_test.log logs/csr_test.log \
+	  logs/basic_test_wait.log logs/full_test_wait.log logs/csr_test_wait.log >> logs/summary.log
 	@tail -qn 1 logs/random.log logs/random_wait.log logs/official.log logs/official_wait.log >> logs/summary.log
 	@echo "ALL PASSED" | tee -a logs/summary.log
 

@@ -1,113 +1,117 @@
-seed 1: 673 instructions, ok
-seed 2: 132 instructions, ok
-seed 3: 160 instructions, ok
-seed 4: 366 instructions, ok
-seed 5: 787 instructions, ok
-seed 6: 167 instructions, ok
-seed 7: 288 instructions, ok
-seed 8: 244 instructions, ok
-seed 9: 578 instructions, ok
-seed 10: 580 instructions, ok
-seed 11: 599 instructions, ok
-seed 12: 299 instructions, ok
-seed 13: 581 instructions, ok
-seed 14: 141 instructions, ok
-seed 15: 710 instructions, ok
-seed 16: 785 instructions, ok
-seed 17: 503 instructions, ok
-seed 18: 233 instructions, ok
-seed 19: 744 instructions, ok
-seed 20: 858 instructions, ok
-seed 21: 746 instructions, ok
-seed 22: 746 instructions, ok
-seed 23: 549 instructions, ok
-seed 24: 657 instructions, ok
-seed 25: 751 instructions, ok
-seed 26: 340 instructions, ok
-seed 27: 631 instructions, ok
-seed 28: 550 instructions, ok
-seed 29: 134 instructions, ok
-seed 30: 110 instructions, ok
-seed 31: 376 instructions, ok
-seed 32: 416 instructions, ok
-seed 33: 751 instructions, ok
-seed 34: 273 instructions, ok
-seed 35: 190 instructions, ok
-seed 36: 470 instructions, ok
-seed 37: 241 instructions, ok
-seed 38: 224 instructions, ok
-seed 39: 117 instructions, ok
-seed 40: 231 instructions, ok
-seed 41: 295 instructions, ok
-seed 42: 232 instructions, ok
-seed 43: 141 instructions, ok
-seed 44: 366 instructions, ok
-seed 45: 209 instructions, ok
-seed 46: 228 instructions, ok
-seed 47: 298 instructions, ok
-seed 48: 223 instructions, ok
-seed 49: 288 instructions, ok
-seed 50: 275 instructions, ok
-seed 51: 708 instructions, ok
-seed 52: 184 instructions, ok
-seed 53: 788 instructions, ok
-seed 54: 232 instructions, ok
-seed 55: 779 instructions, ok
-seed 56: 235 instructions, ok
-seed 57: 476 instructions, ok
-seed 58: 309 instructions, ok
-seed 59: 829 instructions, ok
-seed 60: 334 instructions, ok
-seed 61: 281 instructions, ok
-seed 62: 237 instructions, ok
-seed 63: 666 instructions, ok
-seed 64: 187 instructions, ok
-seed 65: 401 instructions, ok
-seed 66: 600 instructions, ok
-seed 67: 330 instructions, ok
-seed 68: 712 instructions, ok
-seed 69: 358 instructions, ok
-seed 70: 710 instructions, ok
-seed 71: 440 instructions, ok
-seed 72: 213 instructions, ok
-seed 73: 238 instructions, ok
-seed 74: 786 instructions, ok
-seed 75: 807 instructions, ok
-seed 76: 348 instructions, ok
-seed 77: 737 instructions, ok
-seed 78: 273 instructions, ok
-seed 79: 777 instructions, ok
-seed 80: 494 instructions, ok
-seed 81: 744 instructions, ok
-seed 82: 214 instructions, ok
-seed 83: 483 instructions, ok
-seed 84: 247 instructions, ok
-seed 85: 338 instructions, ok
-seed 86: 534 instructions, ok
-seed 87: 473 instructions, ok
-seed 88: 608 instructions, ok
-seed 89: 204 instructions, ok
-seed 90: 432 instructions, ok
-seed 91: 437 instructions, ok
-seed 92: 152 instructions, ok
-seed 93: 562 instructions, ok
+seed 1: 753 instructions, ok
+seed 2: 93 instructions, ok
+seed 3: 192 instructions, ok
+seed 4: 216 instructions, ok
+seed 5: 878 instructions, ok
+seed 6: 540 instructions, ok
+seed 7: 448 instructions, ok
+seed 8: 229 instructions, ok
+seed 9: 570 instructions, ok
+seed 10: 137 instructions, ok
+seed 11: 787 instructions, ok
+seed 12: 370 instructions, ok
+seed 13: 450 instructions, ok
+seed 14: 100 instructions, ok
+seed 15: 381 instructions, ok
+seed 16: 774 instructions, ok
+seed 17: 689 instructions, ok
+seed 18: 247 instructions, ok
+seed 19: 117 instructions, ok
+seed 20: 812 instructions, ok
+seed 21: 729 instructions, ok
+seed 22: 148 instructions, ok
+seed 23: 426 instructions, ok
+seed 24: 846 instructions, ok
+seed 25: 767 instructions, ok
+seed 26: 557 instructions, ok
+seed 27: 912 instructions, ok
+seed 28: 817 instructions, ok
+seed 29: 338 instructions, ok
+seed 30: 207 instructions, ok
+seed 31: 339 instructions, ok
+seed 32: 369 instructions, ok
+seed 33: 493 instructions, ok
+seed 34: 152 instructions, ok
+seed 35: 354 instructions, ok
+seed 36: 197 instructions, ok
+seed 37: 293 instructions, ok
+seed 38: 227 instructions, ok
+seed 39: 414 instructions, ok
+seed 40: 797 instructions, ok
+seed 41: 838 instructions, ok
+seed 42: 415 instructions, ok
+seed 43: 391 instructions, ok
+seed 44: 315 instructions, ok
+seed 45: 495 instructions, ok
+seed 46: 164 instructions, ok
+seed 47: 724 instructions, ok
+seed 48: 262 instructions, ok
+seed 49: 515 instructions, ok
+seed 50: 404 instructions, ok
+seed 51: 655 instructions, ok
+seed 52: 335 instructions, ok
+seed 53: 817 instructions, ok
+seed 54: 199 instructions, ok
+seed 55: 916 instructions, ok
+seed 56: 263 instructions, ok
+seed 57: 158 instructions, ok
+seed 58: 360 instructions, ok
+seed 59: 188 instructions, ok
+seed 60: 635 instructions, ok
+seed 61: 316 instructions, ok
+seed 62: 219 instructions, ok
+seed 63: 713 instructions, ok
+seed 64: 195 instructions, ok
+seed 65: 219 instructions, ok
+seed 66: 510 instructions, ok
+seed 67: 257 instructions, ok
+seed 68: 702 instructions, ok
+seed 69: 421 instructions, ok
+seed 70: 435 instructions, ok
+seed 71: 414 instructions, ok
+seed 72: 804 instructions, ok
+seed 73: 749 instructions, ok
+seed 74: 767 instructions, ok
+seed 75: 347 instructions, ok
+seed 76: 327 instructions, ok
+seed 77: 348 instructions, ok
+seed 78: 336 instructions, ok
+seed 79: 789 instructions, ok
+seed 80: 539 instructions, ok
+seed 81: 698 instructions, ok
+seed 82: 119 instructions, ok
+seed 83: 598 instructions, ok
+seed 84: 134 instructions, ok
+seed 85: 385 instructions, ok
+seed 86: 612 instructions, ok
+seed 87: 190 instructions, ok
+seed 88: 511 instructions, ok
+seed 89: 399 instructions, ok
+seed 90: 474 instructions, ok
+seed 91: 730 instructions, ok
+seed 92: 300 instructions, ok
+seed 93: 497 instructions, ok
 seed 94: 781 instructions, ok
-seed 95: 287 instructions, ok
-seed 96: 754 instructions, ok
-seed 97: 341 instructions, ok
-seed 98: 773 instructions, ok
+seed 95: 844 instructions, ok
+seed 96: 504 instructions, ok
+seed 97: 226 instructions, ok
+seed 98: 798 instructions, ok
 seed 99: 757 instructions, ok
-seed 100: 352 instructions, ok
+seed 100: 405 instructions, ok
 How often each pipeline hazard was tested:
-  result used 1 instruction later           13476
-  result used 2 instructions later           2684
-  result used 3 instructions later           3748
-  load, used at once by the ALU               363
-  load, used at once by a branch              171
-  load, used at once as store value           122
-  load, used at once as address              1505
-  written twice, then read (newest wins)     1729
-  x0 written, then read (must be 0)           739
-  return address used at once                 189
-  taken branch or jump                       5563
-PASS: seeds 1 to 100, 44428 instructions, no differences, slow memories
+  result used 1 instruction later           13193
+  result used 2 instructions later           2508
+  result used 3 instructions later           3597
+  load, used at once by the ALU               300
+  load, used at once by a branch              143
+  load, used at once as store value           120
+  load, used at once as address              1340
+  written twice, then read (newest wins)     2119
+  x0 written, then read (must be 0)           692
+  return address used at once                 142
+  taken branch or jump                       5042
+  CSR written, then read at once              648
+  old CSR value used at once                  365
+  new value for a CSR used at once            190
+  load, used at once as jump address          464
+PASS: seeds 1 to 100, 46583 instructions, no differences, slow memories

@@ -6,7 +6,7 @@ commands, limits and roadmap.
 
 ## Commands
 
-- `make all`: lint, unit tests, both programs, 100 random programs and the official tests,
+- `make all`: lint, unit tests, three programs, 100 random programs and the official tests,
   with fast and with slow memories. Run it after every
   RTL change. It must end with `ALL PASSED`
 - `make lint`, `make test HEX=...`, `make unit`, `make random SEEDS=N`. `WAIT=1` makes the
@@ -88,7 +88,7 @@ commands, limits and roadmap.
   clock slow (46 instead of 62 MHz)
 - `alu_op` = `{instr[30], funct3}`. `instr[30]` is used only for register arithmetic and
   right shifts, because in `addi` it is part of the constant
-- Decoder: one 13-bit control table, then a separate check for legal instructions. An
+- Decoder: one 14-bit control table, then a separate check for legal instructions. An
   illegal instruction forces reg_write, mem_read, mem_write, branch and jump to 0
 - `rv32_imm_gen` takes `instr[24:0]`, connected to instruction bits 31:7
 - x1 to x31 are reset to 0. x0 is a constant, not a flop
@@ -130,9 +130,15 @@ commands, limits and roadmap.
 
 ## Next: Stage 3, traps and M
 
-- Build order: 1. official RV32I tests (done), 2. CSRs, 3. exceptions and `mret`,
+- Build order: 1. official RV32I tests (done), 2. CSRs (done), 3. exceptions and `mret`,
   4. interrupts and `wfi`, 5. multiply, 6. divide, 7. official tests for M and machine mode
 - Only machine mode
+- CSRs are read and written in execute. The old value replaces the ALU result before EX/MEM,
+  so forwarding needs no change. The CSR address is the immediate, and the constant of
+  csrrwi, csrrsi and csrrci is the rs1 field
+- `minstret` counts in execute: every valid instruction that leaves execute will finish
+- The hazard unit uses `uses_rs1` and `uses_rs2` from the opcode, not `legal`. The CSR check
+  in that path made the clock slow
 - Traps are decided in execute and use the same path as a taken jump
 - A misaligned load or store causes a trap
 - Multiply and divide take several cycles, so that the clock stays above 60 MHz

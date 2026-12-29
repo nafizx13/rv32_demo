@@ -4,8 +4,8 @@
 // Instantiates: None
 // Description :
 //   Constants shared by the CPU modules: opcodes, ALU operations, immediate
-//   formats, ALU input selects, forwarding selects and write-back
-//   selects.
+//   formats, ALU input selects, forwarding selects, write-back selects and CSR
+//   addresses.
 //   Compile this file before the modules that import it.
 //------------------------------------------------------------------------------
 package rv32_pkg;
@@ -21,6 +21,7 @@ package rv32_pkg;
   localparam logic [6:0] OPC_BRANCH = 7'b1100011;
   localparam logic [6:0] OPC_JALR   = 7'b1100111;
   localparam logic [6:0] OPC_JAL    = 7'b1101111;
+  localparam logic [6:0] OPC_SYSTEM = 7'b1110011;  // CSR instructions
 
   // ALU operation: {instr[30], funct3}, so R-type maps directly
   localparam logic [3:0] ALU_ADD  = 4'b0_000;
@@ -59,5 +60,24 @@ package rv32_pkg;
   localparam logic [1:0] WB_ALU = 2'd0;
   localparam logic [1:0] WB_MEM = 2'd1;  // loads
   localparam logic [1:0] WB_PC4 = 2'd2;  // jal, jalr: return address
+
+  // CSR addresses, instr[31:20]
+  localparam logic [11:0] CSR_MSTATUS   = 12'h300;  // Interrupt enable
+  localparam logic [11:0] CSR_MISA      = 12'h301;  // Which instructions the CPU has
+  localparam logic [11:0] CSR_MIE       = 12'h304;  // Interrupt enable for each kind
+  localparam logic [11:0] CSR_MTVEC     = 12'h305;  // Address of the trap handler
+  localparam logic [11:0] CSR_MSTATUSH  = 12'h310;  // Always 0
+  localparam logic [11:0] CSR_MSCRATCH  = 12'h340;  // Free for the trap handler
+  localparam logic [11:0] CSR_MEPC      = 12'h341;  // Address of the trapped instruction
+  localparam logic [11:0] CSR_MCAUSE    = 12'h342;  // Reason of the trap
+  localparam logic [11:0] CSR_MTVAL     = 12'h343;  // More about the trap
+  localparam logic [11:0] CSR_MIP       = 12'h344;  // Waiting interrupts
+  localparam logic [11:0] CSR_MCYCLE    = 12'hB00;  // Clock cycles, bits 31:0
+  localparam logic [11:0] CSR_MINSTRET  = 12'hB02;  // Finished instructions, bits 31:0
+  localparam logic [11:0] CSR_MCYCLEH   = 12'hB80;  // Clock cycles, bits 63:32
+  localparam logic [11:0] CSR_MINSTRETH = 12'hB82;  // Finished instructions, bits 63:32
+
+  // misa: 32 bits wide, and only the base instructions (I)
+  localparam logic [31:0] MISA_VALUE = 32'h4000_0100;
 
 endpackage

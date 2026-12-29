@@ -4,7 +4,7 @@
 // Instantiates: dff, mux, rv32_if_id_reg, rv32_id_ex_reg, rv32_ex_mem_reg,
 //               rv32_mem_wb_reg, rv32_hazard_unit, rv32_forward_unit,
 //               rv32_instruction_decoder, rv32_regfile, rv32_imm_gen, rv32_alu,
-//               rv32_branch_unit, rv32_retire_pipe (simulation only)
+//               rv32_branch_unit, rv32_csr, rv32_retire_pipe (simulation only)
 // Description :
 //   Five-stage RV32I pipeline: fetch, decode, execute, memory, write-back. Up to
 //   five instructions are in progress at once, one in each stage. The name of a
@@ -138,6 +138,9 @@ module rv32_core
   logic        id_mem_write;
   logic        id_branch;
   logic        id_jump;
+  logic        id_csr;
+  logic        id_uses_rs1;
+  logic        id_uses_rs2;
   logic        id_illegal;
   logic [1:0]  id_alu_a_sel;
   logic        id_alu_b_sel;
@@ -159,6 +162,8 @@ module rv32_core
     .opcode    ( id_instr[6:0]     ),
     .funct3    ( id_funct3[2:0]    ),
     .funct7    ( id_instr[31:25]   ),
+    .rs1       ( id_rs1[4:0]       ),
+    .rs2       ( id_rs2[4:0]       ),
     .imm_sel   ( id_imm_sel[2:0]   ),
     .alu_a_sel ( id_alu_a_sel[1:0] ),
     .alu_b_sel ( id_alu_b_sel      ),
@@ -169,6 +174,9 @@ module rv32_core
     .mem_write ( id_mem_write      ),
     .branch    ( id_branch         ),
     .jump      ( id_jump           ),
+    .csr       ( id_csr            ),
+    .uses_rs1  ( id_uses_rs1       ),
+    .uses_rs2  ( id_uses_rs2       ),
     .illegal   ( id_illegal        )
   );
 
@@ -178,7 +186,7 @@ module rv32_core
     .imm     ( id_imm[31:0]    )
   );
 
-  // The write port belongs to the instruction in write-back, see Logic 12.
+  // The write port belongs to the instruction in write-back, see Logic 13.
   logic        wb_reg_write;
   logic        wb_we;         // Write the register now
   logic        wb_illegal;
@@ -210,7 +218,9 @@ module rv32_core
   logic        ex_mem_write;
   logic        ex_branch;
   logic        ex_jump;
+  logic        ex_csr;
   logic        ex_illegal;
+  logic        ex_valid;
   logic [1:0]  ex_alu_a_sel;
   logic        ex_alu_b_sel;
   logic [3:0]  ex_alu_op;
@@ -237,23 +247,20 @@ module rv32_core
   logic [31:0] mem_rs2_data;
 
   rv32_hazard_unit u_hazard_unit (
-    .pipe_en      ( pipe_en           ),
-    .id_valid     ( id_valid          ),
-    .id_illegal   ( id_illegal        ),
-    .id_rs1       ( id_rs1[4:0]       ),
-    .id_rs2       ( id_rs2[4:0]       ),
-    .id_alu_a_sel ( id_alu_a_sel[1:0] ),
-    .id_alu_b_sel ( id_alu_b_sel      ),
-    .id_mem_write ( id_mem_write      ),
-    .id_branch    ( id_branch         ),
-    .ex_mem_read  ( ex_mem_read       ),
-    .ex_rd        ( ex_rd[4:0]        ),
-    .mem_mem_read ( mem_mem_read      ),
-    .mem_rd       ( mem_rd[4:0]       ),
-    .ex_pc_sel    ( ex_pc_sel         ),
-    .fetch_en     ( fetch_en          ),
-    .id_flush     ( id_flush          ),
-    .ex_bubble    ( ex_bubble         )
+    .pipe_en      ( pipe_en      ),
+    .id_valid     ( id_valid     ),
+    .id_rs1       ( id_rs1[4:0]  ),
+    .id_rs2       ( id_rs2[4:0]  ),
+    .id_uses_rs1  ( id_uses_rs1  ),
+    .id_uses_rs2  ( id_uses_rs2  ),
+    .ex_mem_read  ( ex_mem_read  ),
+    .ex_rd        ( ex_rd[4:0]   ),
+    .mem_mem_read ( mem_mem_read ),
+    .mem_rd       ( mem_rd[4:0]  ),
+    .ex_pc_sel    ( ex_pc_sel    ),
+    .fetch_en     ( fetch_en     ),
+    .id_flush     ( id_flush     ),
+    .ex_bubble    ( ex_bubble    )
   );
 
   // Logic 6: Decode to execute
@@ -267,6 +274,7 @@ module rv32_core
     .id_mem_write ( id_mem_write      ),
     .id_branch    ( id_branch         ),
     .id_jump      ( id_jump           ),
+    .id_csr       ( id_csr            ),
     .id_illegal   ( id_illegal        ),
     .id_alu_a_sel ( id_alu_a_sel[1:0] ),
     .id_alu_b_sel ( id_alu_b_sel      ),
@@ -286,7 +294,9 @@ module rv32_core
     .ex_mem_write ( ex_mem_write      ),
     .ex_branch    ( ex_branch         ),
     .ex_jump      ( ex_jump           ),
+    .ex_csr       ( ex_csr            ),
     .ex_illegal   ( ex_illegal        ),
+    .ex_valid     ( ex_valid          ),
     .ex_alu_a_sel ( ex_alu_a_sel[1:0] ),
     .ex_alu_b_sel ( ex_alu_b_sel      ),
     .ex_alu_op    ( ex_alu_op[3:0]    ),
@@ -408,7 +418,45 @@ module rv32_core
     .pc_sel   ( ex_pc_sel          )
   );
 
-  // Logic 10: Execute to memory
+  // Logic 10: Execute, CSRs and the result
+  // The CSR address is in the immediate, and the constant of csrrwi, csrrsi and
+  // csrrci is in the rs1 field. So a CSR instruction needs no new data signals.
+  // The old value of the CSR takes the place of the ALU result. From here on it is
+  // treated like one, so it is also forwarded. mem_alu_result and wb_alu_result
+  // hold either of the two.
+  logic             ex_done;       // A valid instruction leaves execute
+  logic [31:0]      ex_csr_data;   // Old value of the CSR
+  logic [1:0][31:0] result_mux_in;
+  logic [31:0]      ex_result;
+
+  assign ex_done = ex_valid & ~ex_illegal & pipe_en;
+
+  rv32_csr u_csr (
+    .clk        ( clk                ),
+    .rst_n      ( rst_n              ),
+    .en         ( pipe_en            ),
+    .csr        ( ex_csr             ),
+    .addr       ( ex_imm[11:0]       ),
+    .funct3     ( ex_funct3[2:0]     ),
+    .rs1        ( ex_rs1[4:0]        ),
+    .rs1_value  ( ex_rs1_value[31:0] ),
+    .instr_done ( ex_done            ),
+    .read_data  ( ex_csr_data[31:0]  )
+  );
+
+  assign result_mux_in[0][31:0] = ex_alu_result[31:0];
+  assign result_mux_in[1][31:0] = ex_csr_data[31:0];
+
+  mux # (
+    .DATA_WIDTH ( 32 ),
+    .SEL_WIDTH  ( 1  )
+  ) u_result_mux (
+    .in  ( result_mux_in   ),
+    .sel ( ex_csr          ),
+    .out ( ex_result[31:0] )
+  );
+
+  // Logic 11: Execute to memory
   rv32_ex_mem_reg u_ex_mem_reg (
     .clk            ( clk                  ),
     .rst_n          ( rst_n                ),
@@ -421,7 +469,7 @@ module rv32_core
     .ex_funct3      ( ex_funct3[2:0]       ),
     .ex_rd          ( ex_rd[4:0]           ),
     .ex_pc_plus4    ( ex_pc_plus4[31:0]    ),
-    .ex_alu_result  ( ex_alu_result[31:0]  ),
+    .ex_alu_result  ( ex_result[31:0]      ),
     .ex_rs2_data    ( ex_rs2_value[31:0]   ),
     .mem_reg_write  ( mem_reg_write        ),
     .mem_mem_read   ( mem_mem_read         ),
@@ -435,7 +483,7 @@ module rv32_core
     .mem_rs2_data   ( mem_rs2_data[31:0]   )
   );
 
-  // Logic 11: Memory
+  // Logic 12: Memory
   // The ALU result is the address, and rs2 is the value to store. A store is
   // written at the next clock edge. A loaded value arrives in write-back.
   assign dmem_en               = pipe_en;
@@ -463,7 +511,7 @@ module rv32_core
     .wb_alu_result  ( wb_alu_result[31:0]  )
   );
 
-  // Logic 12: Write-back
+  // Logic 13: Write-back
   // Chooses the value written to rd.
   logic [3:0][31:0] wb_mux_in;
 
@@ -486,7 +534,7 @@ module rv32_core
   assign illegal = wb_illegal   & pipe_en;
 
 `ifdef RV32_RETIRE_PORT
-  // Logic 13: Retire port
+  // Logic 14: Retire port
   // Only for simulation: the CPU itself does not use it, and it does not exist
   // unless RV32_RETIRE_PORT is defined.
   logic [31:0] ex_next_pc;

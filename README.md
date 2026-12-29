@@ -4,9 +4,10 @@ A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan 
 to grow it into a small SoC with an AHB-Lite and APB bus.
 
 **Status: Stage 2 is finished, Stage 3 has started.** The CPU is a five-stage pipeline.
-It runs all 37 main RV32I instructions, plus `fence`. ALU results are forwarded, so an
-instruction waits only for a value that is just being loaded, or for a slow memory. For
-the finished single-cycle CPU, use `git checkout stage1`.
+It runs all 37 main RV32I instructions, plus `fence` and the six CSR instructions. ALU
+results are forwarded, so an instruction waits only for a value that is just being
+loaded, or for a slow memory. For the finished single-cycle CPU, use
+`git checkout stage1`.
 
 ## Start
 
@@ -19,7 +20,7 @@ Icarus may not accept all of the SystemVerilog used here.
 
 Then, in this folder:
 
-    make all        # lint and every test, about 30 seconds
+    make all        # lint and every test, about 40 seconds
 
 `make all` must end with `ALL PASSED`.
 
@@ -64,7 +65,7 @@ Up to five instructions are in progress at once, one in each stage:
 
     Fetch      PC -> rv32_imem
     Decode     rv32_instruction_decoder, rv32_regfile (read), rv32_imm_gen, rv32_hazard_unit
-    Execute    rv32_forward_unit, rv32_alu, rv32_branch_unit -> jump
+    Execute    rv32_forward_unit, rv32_alu, rv32_csr, rv32_branch_unit -> jump
     Memory     rv32_dmem
     Write-back write-back mux -> rv32_regfile (write)
 
@@ -79,6 +80,8 @@ Up to five instructions are in progress at once, one in each stage:
 - **Ready:** `imem_ready` and `dmem_ready` say that a memory has finished. As long as one of
   them is 0, the whole pipeline stands still. The memories here are always ready, but
   memories behind a bus will not be.
+- **CSRs:** the special registers are read and written in execute. The old value goes to rd
+  and is forwarded like an ALU result.
 - In the code, a signal name starts with its stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`.
 
 | Module | Job |
@@ -90,6 +93,7 @@ Up to five instructions are in progress at once, one in each stage:
 | `rv32_imm_gen` | Builds the 32-bit constant from the instruction |
 | `rv32_instruction_decoder` | Sets every control signal |
 | `rv32_branch_unit` | Decides whether to jump |
+| `rv32_csr` | Special registers for machine mode (CSRs), and two counters |
 | `rv32_hazard_unit` | Decides when to wait and which instructions to throw away |
 | `rv32_forward_unit` | Finds the newest value of rs1 and rs2 for execute |
 | `rv32_if_id_reg`, `rv32_id_ex_reg` | Pipeline registers after fetch and after decode |
@@ -114,7 +118,8 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 - `full_test.hex`: 362 instructions in 482 cycles, 20,445 checks, 0 errors. Uses all 37
   instructions
 - `full_test.hex` with slow memories: 875 cycles, 34,593 checks, 0 errors
-- Random test: 1,000 programs, 406,241 instructions, no differences, with fast and with slow
+- `csr_test.hex`: 99 instructions in 107 cycles, 5,492 checks, 0 errors
+- Random test: 1,000 programs, 446,385 instructions, no differences, with fast and with slow
   memories. The programs often use a
   result directly after it was calculated or loaded, because that is where a pipeline can
   go wrong. `logs/random.log` counts these cases
@@ -123,19 +128,23 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   addresses
 - 33 pipeline bugs were planted on purpose. The random test found all of them, the official
   tests 31 and `full_test.hex` 25
+- 27 bugs were planted in the CSRs and in the waiting for registers. `csr_test.hex` and the
+  random test together found all of them
 - 16 more bugs were planted in the waiting for a memory. The random test with slow memories
   found all of them, `full_test.hex` with slow memories 15, but with fast memories only 1
 - In 102 random programs, the number of cycles was exactly as calculated (fast memories)
-- Speed: 64.1 to 66.1 MHz on a Lattice ECP5 FPGA with both memories (three runs of
+- Speed: 62.3 to 65.3 MHz on a Lattice ECP5 FPGA with both memories (six runs of
   nextpnr). The single-cycle CPU reached 27.6 MHz
-- Size: 3,715 LUTs, 1,465 flops and 6 block RAMs for both memories. No latches
+- Size: 4,284 LUTs, 1,756 flops and 6 block RAMs for both memories. No latches
 
 Not tested yet: real hardware.
 
 ## Known limits
 
 - Misaligned loads and stores are not detected. The lowest address bits are ignored
-- `ecall`, `ebreak`, CSR and M instructions are illegal until Stage 3
+- `ecall`, `ebreak`, `mret`, `wfi` and M instructions are still illegal
+- There are no traps yet: `mstatus`, `mie`, `mtvec`, `mepc`, `mcause` and `mtval` can be
+  read and written, but have no effect
 - An illegal instruction changes nothing, sets `illegal` = 1, and the CPU goes on
 - Addresses above 4 KB wrap around
 - While one memory is not ready, everything waits, even an instruction that does not need it
