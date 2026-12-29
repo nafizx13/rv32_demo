@@ -1,0 +1,44 @@
+fence_i   skipped: it changes its own program, but the program memory can't be written
+ma_data   skipped: it uses misaligned addresses, which the CPU does not support
+add       ok, 427 instructions in 814 cycles, 32787 checks, 0 errors
+addi      ok, 204 instructions in 382 cycles, 15959 checks, 0 errors
+and       ok, 447 instructions in 847 cycles, 34117 checks, 0 errors
+andi      ok, 160 instructions in 307 cycles, 13017 checks, 0 errors
+auipc     ok, 20 instructions in 49 cycles, 2935 checks, 0 errors
+beq       ok, 253 instructions in 546 cycles, 22087 checks, 0 errors
+bge       ok, 271 instructions in 617 cycles, 24733 checks, 0 errors
+bgeu      ok, 296 instructions in 657 cycles, 26323 checks, 0 errors
+blt       ok, 253 instructions in 546 cycles, 22087 checks, 0 errors
+bltu      ok, 278 instructions in 600 cycles, 24181 checks, 0 errors
+bne       ok, 253 instructions in 557 cycles, 22483 checks, 0 errors
+fence     ok, 63 instructions in 117 cycles, 5593 checks, 0 errors
+jal       ok, 17 instructions in 46 cycles, 2809 checks, 0 errors
+jalr      ok, 77 instructions in 180 cycles, 7979 checks, 0 errors
+lb        ok, 215 instructions in 456 cycles, 18689 checks, 0 errors
+lbu       ok, 215 instructions in 456 cycles, 18689 checks, 0 errors
+ld_st     ok, 925 instructions in 2284 cycles, 88541 checks, 0 errors
+lh        ok, 231 instructions in 478 cycles, 19577 checks, 0 errors
+lhu       ok, 240 instructions in 478 cycles, 19631 checks, 0 errors
+lui       ok, 27 instructions in 55 cycles, 3187 checks, 0 errors
+lw        ok, 245 instructions in 478 cycles, 19661 checks, 0 errors
+or        ok, 450 instructions in 856 cycles, 34459 checks, 0 errors
+ori       ok, 167 instructions in 317 cycles, 13419 checks, 0 errors
+sb        ok, 416 instructions in 913 cycles, 36303 checks, 0 errors
+sh        ok, 469 instructions in 962 cycles, 38385 checks, 0 errors
+simple    ok, 3 instructions in 10 cycles, 1435 checks, 0 errors
+sll       ok, 455 instructions in 865 cycles, 34783 checks, 0 errors
+slli      ok, 203 instructions in 378 cycles, 15809 checks, 0 errors
+slt       ok, 421 instructions in 805 cycles, 32427 checks, 0 errors
+slti      ok, 199 instructions in 371 cycles, 15533 checks, 0 errors
+sltiu     ok, 199 instructions in 371 cycles, 15533 checks, 0 errors
+sltu      ok, 421 instructions in 805 cycles, 32427 checks, 0 errors
+sra       ok, 474 instructions in 908 cycles, 36443 checks, 0 errors
+srai      ok, 218 instructions in 408 cycles, 16979 checks, 0 errors
+srl       ok, 468 instructions in 894 cycles, 35903 checks, 0 errors
+srli      ok, 212 instructions in 398 cycles, 16583 checks, 0 errors
+st_ld     ok, 445 instructions in 886 cycles, 35525 checks, 0 errors
+sub       ok, 419 instructions in 799 cycles, 32201 checks, 0 errors
+sw        ok, 476 instructions in 960 cycles, 38355 checks, 0 errors
+xor       ok, 449 instructions in 852 cycles, 34309 checks, 0 errors
+xori      ok, 169 instructions in 319 cycles, 13503 checks, 0 errors
+PASS: all 41 official RV32I tests passed, slow memories

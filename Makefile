@@ -14,18 +14,19 @@ SUFFIX    := $(if $(WAIT),_wait)
 DEFINES   := $(RETIRE) $(if $(WAIT),$(SLOW))
 LINT_OFF  := -Wno-DECLFILENAME -Wno-MULTITOP -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
 
-.PHONY: help all lint test unit random wave hex synth clean
+.PHONY: help all lint test unit random official wave hex synth clean
 
 help:
-	@echo "make all                 lint, unit tests, both programs and random test,"
-	@echo "                         with fast and with slow memories"
+	@echo "make all                 lint, unit tests, both programs, random and official"
+	@echo "                         tests, with fast and with slow memories"
 	@echo "                         every log is kept in logs/, start with logs/summary.log"
 	@echo "make lint                check the RTL with Verilator"
 	@echo "make test                run programs/full_test.hex with all the checkers"
 	@echo "make test HEX=file.hex   run another program"
 	@echo "make unit                register file and ALU testbenches"
 	@echo "make random SEEDS=1000   random programs, compared with the Python model"
-	@echo "make test WAIT=1         slow memories. Also for random and wave"
+	@echo "make official            official RISC-V tests for RV32I (needs clang and lld)"
+	@echo "make test WAIT=1         slow memories. Also for random, official and wave"
 	@echo "make wave                run the test, then open GTKWave"
 	@echo "make hex SRC=programs/x.s   turn assembly into programs/x.hex"
 	@echo "make synth               LUT and flop count with Yosys (needs sv2v)"
@@ -36,8 +37,8 @@ FAILED := rm -f logs/summary.log; exit 1
 
 # Every test keeps its log in logs/. "make all" deletes its old logs first, so an
 # old PASSED cannot be mistaken for a new one when a step fails.
-ALL_LOGS := $(addprefix logs/,lint.log unit_regfile.log unit_alu.log basic_test.log full_test.log random.log \
-              basic_test_wait.log full_test_wait.log random_wait.log summary.log)
+ALL_LOGS := $(addprefix logs/,lint.log unit_regfile.log unit_alu.log basic_test.log full_test.log random.log official.log \
+              basic_test_wait.log full_test_wait.log random_wait.log official_wait.log summary.log)
 
 all: | logs
 	@rm -f $(ALL_LOGS)
@@ -46,14 +47,16 @@ all: | logs
 	@$(MAKE) --no-print-directory test HEX=programs/basic_test.hex
 	@$(MAKE) --no-print-directory test HEX=programs/full_test.hex
 	@$(MAKE) --no-print-directory random
+	@$(MAKE) --no-print-directory official
 	@$(MAKE) --no-print-directory test HEX=programs/basic_test.hex WAIT=1
 	@$(MAKE) --no-print-directory test HEX=programs/full_test.hex WAIT=1
 	@$(MAKE) --no-print-directory random WAIT=1
+	@$(MAKE) --no-print-directory official WAIT=1
 	@tail -qn 1 logs/lint.log > logs/summary.log
 	@grep -h PASS logs/unit_regfile.log logs/unit_alu.log >> logs/summary.log
 	@grep -H "TEST PASSED" logs/basic_test.log logs/full_test.log \
 	  logs/basic_test_wait.log logs/full_test_wait.log >> logs/summary.log
-	@tail -qn 1 logs/random.log logs/random_wait.log >> logs/summary.log
+	@tail -qn 1 logs/random.log logs/random_wait.log logs/official.log logs/official_wait.log >> logs/summary.log
 	@echo "ALL PASSED" | tee -a logs/summary.log
 
 # Three versions: with the retire port for simulation, the same with slow memories, and
@@ -92,6 +95,10 @@ unit: | build logs
 random: | logs
 	@WAIT=$(WAIT) random_test/run.sh 1 $(SEEDS) > logs/random$(SUFFIX).log 2>&1 || { tail -30 logs/random$(SUFFIX).log; $(FAILED); }
 	@tail -n 1 logs/random$(SUFFIX).log
+
+official: | logs
+	@WAIT=$(WAIT) official_tests/run.sh > logs/official$(SUFFIX).log 2>&1 || { tail -30 logs/official$(SUFFIX).log; $(FAILED); }
+	@tail -n 1 logs/official$(SUFFIX).log
 
 wave: test
 	gtkwave build/dump.vcd

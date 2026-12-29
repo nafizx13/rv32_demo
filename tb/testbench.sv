@@ -25,6 +25,10 @@
 //   It stops at the first cycle with an error, because everything after that
 //   would be wrong too. A program must end with a jump to itself (0000006f).
 //   Waveforms go to dump.vcd for EPWave.
+//
+//   Option +official, for the tests in official_tests/: data.hex is loaded into the
+//   data memory, and x3 must be 1 at the end. These tests check their own results,
+//   so they also find a mistake that the CPU and the model have in common.
 //------------------------------------------------------------------------------
 `timescale 1ns/1ps
 module testbench;
@@ -462,6 +466,8 @@ module testbench;
   integer finished;   // Finished instructions
   integer waiting;    // Cycles since the last one
   logic   done;
+  logic   official;   // Option +official
+  logic [31:0] verdict; // x3 at the end of an official test
 
   initial begin
     $dumpfile("dump.vcd");
@@ -471,17 +477,20 @@ module testbench;
     $dumpvars(0, testbench);
 `endif
 
-    // Load the model, and start both data memories at 0 so they can be compared
+    // Load the model, and start both data memories with the same values so that they
+    // can be compared: 0, or the data of an official test
     $readmemh("program.hex", m_prog);
     load_assembly;
     m_pc = 32'd0;
     for (i = 0; i < 32; i = i + 1)   m_x[i]   = 32'd0;
     for (i = 0; i < 4096; i = i + 1) m_mem[i] = 8'd0;
+    official = $test$plusargs("official") != 0;
+    if (official) $readmemh("data.hex", m_mem);
     for (i = 0; i < 1024; i = i + 1) begin
-      dut.u_dmem.gen_byte[0].u_ram.mem[i] = 8'd0;
-      dut.u_dmem.gen_byte[1].u_ram.mem[i] = 8'd0;
-      dut.u_dmem.gen_byte[2].u_ram.mem[i] = 8'd0;
-      dut.u_dmem.gen_byte[3].u_ram.mem[i] = 8'd0;
+      dut.u_dmem.gen_byte[0].u_ram.mem[i] = m_mem[4*i];
+      dut.u_dmem.gen_byte[1].u_ram.mem[i] = m_mem[4*i+1];
+      dut.u_dmem.gen_byte[2].u_ram.mem[i] = m_mem[4*i+2];
+      dut.u_dmem.gen_byte[3].u_ram.mem[i] = m_mem[4*i+3];
     end
 
     for (i = 0; i < NUM_NAMES; i = i + 1) begin
@@ -562,6 +571,13 @@ module testbench;
     end
 
     if (errors == 0) check_final_memory;
+
+    // The verdict of an official test, see official_tests/riscv_test.h
+    verdict = dut.u_core.u_regfile.regs[3];
+    if (official && errors == 0 && verdict !== 32'd1) begin
+      errors = errors + 1;
+      $display("  ERROR: the official test found a wrong result in its test case %0d", verdict >> 1);
+    end
 
     $display("");
     if (errors == 0) begin

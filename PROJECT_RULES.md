@@ -6,8 +6,8 @@ commands, limits and roadmap.
 
 ## Commands
 
-- `make all`: lint, unit tests, both programs and 100 random programs, with fast and with
-  slow memories. Run it after every
+- `make all`: lint, unit tests, both programs, 100 random programs and the official tests,
+  with fast and with slow memories. Run it after every
   RTL change. It must end with `ALL PASSED`
 - `make lint`, `make test HEX=...`, `make unit`, `make random SEEDS=N`. `WAIT=1` makes the
   memories slow
@@ -110,6 +110,8 @@ commands, limits and roadmap.
   port exists only with `RV32_RETIRE_PORT` defined, and the CPU must never use it. Inside
   the CPU they only look at the registers (`dut.u_core.u_regfile.regs`) and the RAMs of
   `rv32_dmem`. Update these paths when an instance is renamed
+- `official_tests/riscv-tests/` is a copy of the official tests. Never change it. The start
+  code `official_tests/riscv_test.h` is ours. A test passes when x3 = 1 at the end
 - `.hex` files in `programs/` are generated. Edit the `.s` file and run `make hex`
 
 ## Stage 2, five-stage pipeline: finished
@@ -125,3 +127,12 @@ commands, limits and roadmap.
 - Jumps are decided in execute, so a taken jump costs 2 cycles
 - In Stage 4 the byte and halfword logic of `rv32_dmem` moves into the core
 - The finished Stage 1 is kept as the git tag `stage1`
+
+## Next: Stage 3, traps and M
+
+- Build order: 1. official RV32I tests (done), 2. CSRs, 3. exceptions and `mret`,
+  4. interrupts and `wfi`, 5. multiply, 6. divide, 7. official tests for M and machine mode
+- Only machine mode
+- Traps are decided in execute and use the same path as a taken jump
+- A misaligned load or store causes a trap
+- Multiply and divide take several cycles, so that the clock stays above 60 MHz

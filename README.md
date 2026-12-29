@@ -3,23 +3,23 @@
 A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan is
 to grow it into a small SoC with an AHB-Lite and APB bus.
 
-**Status: Stage 2 is finished.** The CPU is a five-stage pipeline. It runs all 37
-main RV32I instructions, plus `fence`. ALU results are forwarded, so an instruction waits
-only for a value that is just being loaded, or for a slow memory. For the finished
-single-cycle CPU, use `git checkout stage1`.
+**Status: Stage 2 is finished, Stage 3 has started.** The CPU is a five-stage pipeline.
+It runs all 37 main RV32I instructions, plus `fence`. ALU results are forwarded, so an
+instruction waits only for a value that is just being loaded, or for a slow memory. For
+the finished single-cycle CPU, use `git checkout stage1`.
 
 ## Start
 
 Install the tools on Ubuntu or WSL:
 
-    sudo apt install make iverilog verilator python3 llvm gtkwave
+    sudo apt install make iverilog verilator python3 llvm clang lld gtkwave
 
 Tested with Icarus Verilog 12.0, Verilator 5.020 and Python 3. Older versions of
 Icarus may not accept all of the SystemVerilog used here.
 
 Then, in this folder:
 
-    make all        # lint and every test, about 20 seconds
+    make all        # lint and every test, about 30 seconds
 
 `make all` must end with `ALL PASSED`.
 
@@ -30,9 +30,10 @@ Then, in this folder:
 | `make lint` | Checks the RTL with Verilator |
 | `make test` | Runs `programs/full_test.hex` with all the checkers |
 | `make test HEX=programs/basic_test.hex` | Runs another program |
-| `make test WAIT=1` | The same with slow memories, which wait 0 to 3 cycles at random. Also for `random` and `wave` |
+| `make test WAIT=1` | The same with slow memories, which wait 0 to 3 cycles at random. Also for `random`, `official` and `wave` |
 | `make unit` | Runs the register file and ALU testbenches |
 | `make random SEEDS=1000` | Runs random programs, compared with a Python model |
+| `make official` | Runs the official RISC-V tests for RV32I |
 | `make wave` | Runs the test and opens the waveform in GTKWave |
 | `make hex SRC=programs/x.s` | Turns assembly into `programs/x.hex` |
 | `make synth` | LUT and flop count. Needs `yosys` and [sv2v](https://github.com/zachjs/sv2v) |
@@ -50,6 +51,7 @@ next run replaces them, and git keeps the old versions. Waveforms go to `build/`
     tb/unit/          Small testbenches for the register file and the ALU
     programs/         Test programs: .s is the source, .hex is generated from it
     random_test/      Random program generator and Python model of RV32I
+    official_tests/   Official RISC-V tests, with the start code for this CPU
     tools/make_hex.py Assembly to commented hex
     eda_playground/   design.sv and the waveform signals for edaplayground.com
     docs/             Documents, see the list at the end
@@ -116,8 +118,11 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   memories. The programs often use a
   result directly after it was calculated or loaded, because that is where a pipeline can
   go wrong. `logs/random.log` counts these cases
-- 33 pipeline bugs were planted on purpose. The random test found all of them,
-  `full_test.hex` found 25
+- Official RISC-V tests: all 41 RV32I tests pass, with fast and with slow memories. Two
+  more can't run here: `fence_i` writes to its own program, and `ma_data` uses misaligned
+  addresses
+- 33 pipeline bugs were planted on purpose. The random test found all of them, the official
+  tests 31 and `full_test.hex` 25
 - 16 more bugs were planted in the waiting for a memory. The random test with slow memories
   found all of them, `full_test.hex` with slow memories 15, but with fast memories only 1
 - In 102 random programs, the number of cycles was exactly as calculated (fast memories)
@@ -125,7 +130,7 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   nextpnr). The single-cycle CPU reached 27.6 MHz
 - Size: 3,715 LUTs, 1,465 flops and 6 block RAMs for both memories. No latches
 
-Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware.
+Not tested yet: real hardware.
 
 ## Known limits
 
@@ -146,6 +151,16 @@ Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware
 The testbench calculates the correct results by itself, so it needs no changes. The
 coverage report shows which instructions the program did not use.
 
+## Official tests
+
+`official_tests/riscv-tests/` is a copy of the RV32I tests from
+[riscv-software-src/riscv-tests](https://github.com/riscv-software-src/riscv-tests)
+(commit d11abcf, BSD license, see `LICENSE` there). They are not changed. Only the start
+code, `official_tests/riscv_test.h`, is our own, because the original one needs CSRs.
+
+Every test checks its own results, so it also finds a mistake that the CPU and our models
+have in common. To run only some of them: `official_tests/run.sh add lw`.
+
 ## EDA Playground
 
 Paste `eda_playground/design.sv` and `tb/testbench.sv` into the two panes. Then add
@@ -162,7 +177,7 @@ them. To see slow memories, remove the `//` in front of `` `define RV32_RANDOM_W
 | --- | --- |
 | 1. Single-cycle CPU | **Done** |
 | 2. Five-stage pipeline | **Done.** Forwarding, stalls, flushes, memories with `ready` |
-| 3. Traps and M | CSRs, exceptions, interrupts, multiply, divide, official tests |
+| 3. Traps and M | **Started.** CSRs, exceptions, interrupts, multiply, divide, official tests |
 | 4. SoC | AHB-Lite bus, AHB-to-APB bridge, APB peripherals |
 | 5. Finish | Full verification and FPGA |
 

@@ -7,4 +7,6 @@ logs/basic_test_wait.log:TEST PASSED: 8 instructions in 28 cycles, 2111 checks, 
 logs/full_test_wait.log:TEST PASSED: 362 instructions in 875 cycles, 34593 checks, 0 errors
 PASS: seeds 1 to 100, 44428 instructions, no differences
 PASS: seeds 1 to 100, 44428 instructions, no differences, slow memories
+PASS: all 41 official RV32I tests passed
+PASS: all 41 official RV32I tests passed, slow memories
 ALL PASSED
