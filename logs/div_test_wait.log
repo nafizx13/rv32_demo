@@ -1,6 +1,6 @@
 WARNING: rtl/standard_macros.sv:118: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 VCD info: dumpfile dump.vcd opened for output.
-WARNING: tb/testbench.sv:750: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+WARNING: tb/testbench.sv:752: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 
 cycle  pc        instr     label   assembly                      check expected result
 -- 1. 43 / 5, with all signs. The quotient is rounded towards 0
@@ -540,4 +540,4 @@ Coverage: 17 of 45 instructions used, plus 0 fence, 96 CSR, 0 traps and 45 inter
   bne    taken 107, not taken 10
   blt    taken 0, not taken 45  <-- only one direction tested
 TEST PASSED: 1510 instructions in 18243 cycles, 683183 checks, 0 errors
-tb/testbench.sv:889: $finish called at 182440000 (1ps)
+tb/testbench.sv:891: $finish called at 182440000 (1ps)

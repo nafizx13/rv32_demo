@@ -105,10 +105,14 @@ class Csrs:
         else:
             self.value[adr] = value
 
-    def step(self, trap):
-        """One instruction is finished. The model has no pipeline, so its mcycle is wrong."""
+    def step(self, trap, written):
+        """One instruction is finished. The model has no pipeline, so its mcycle is wrong.
+
+        written: address of the CSR that it writes, or None.
+        """
         self.count[MCYCLE] += 1
-        self.count[MINSTRET] += not trap    # An instruction that traps does not count
+        # Not counted: an instruction that traps, or that writes one half of minstret
+        self.count[MINSTRET] += not trap and written not in (MINSTRET, MINSTRETH)
 
     def trap(self, pc, cause, tval):
         """Save where and why. Return the address of the trap handler."""
@@ -475,7 +479,7 @@ def run(prog, max_cycles, actual=None):
             irq is not None, trap[0] & 15 if trap else 0, seen["ever"], seen["always"]))
         if we and rd:
             x[rd] = result
-        csrs.step(trap)                                    # The write comes after counting
+        csrs.step(trap, w >> 20 if csr_new is not None else None)
         if csr_new is not None:
             csrs.write(w >> 20, csr_new)
         if nxt == pc:                                      # jal x0, 0: finished

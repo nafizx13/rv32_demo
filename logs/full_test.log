@@ -451,4 +451,4 @@ Coverage: 37 of 45 instructions used, plus 1 fence, 15 CSR, 7 traps and 0 interr
   bltu   taken 7, not taken 5
   bgeu   taken 2, not taken 1
 TEST PASSED: 392 instructions in 542 cycles, 22929 checks, 0 errors
-tb/testbench.sv:889: $finish called at 5430000 (1ps)
+tb/testbench.sv:891: $finish called at 5430000 (1ps)

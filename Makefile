@@ -25,7 +25,7 @@ help:
 	@echo "make test HEX=file.hex   run another program"
 	@echo "make unit                register file and ALU testbenches"
 	@echo "make random SEEDS=1000   random programs, compared with the Python model"
-	@echo "make official            official RISC-V tests for RV32I (needs clang and lld)"
+	@echo "make official            official RISC-V tests (needs clang and lld)"
 	@echo "make test WAIT=1         slow memories. Also for random, official and wave"
 	@echo "make wave                run the test, then open GTKWave"
 	@echo "make hex SRC=programs/x.s   turn assembly into programs/x.hex"

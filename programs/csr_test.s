@@ -89,6 +89,16 @@ csrrw x0, minstret, x8
 csrrs x9, minstret, x0
 csrrs x10, minstret, x0
 csrrs x11, minstreth, x0
+# A write to one half: the instruction does not count itself in the other half either
+csrrw x0, minstret, x8
+csrrw x0, minstreth, x8
+csrrs x9, minstret, x0
+csrrs x10, minstret, x0
+csrrs x11, minstreth, x0
+csrrw x0, minstret, x8
+csrrwi x0, minstret, 5
+csrrs x9, minstreth, x0
+csrrs x10, minstret, x0
 # 7. mcycle: counts all the time
 csrrs x1, mcycle, x0
 csrrs x2, mcycle, x0

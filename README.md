@@ -36,7 +36,7 @@ Then, in this folder:
 | `make test WAIT=1` | The same with slow memories, which wait 0 to 3 cycles at random. Also for `random`, `official` and `wave` |
 | `make unit` | Runs the register file and ALU testbenches |
 | `make random SEEDS=1000` | Runs random programs, compared with a Python model |
-| `make official` | Runs the official RISC-V tests for RV32I |
+| `make official` | Runs the official RISC-V tests |
 | `make wave` | Runs the test and opens the waveform in GTKWave |
 | `make hex SRC=programs/x.s` | Turns assembly into `programs/x.hex` |
 | `make synth` | LUT and flop count. Needs `yosys` and [sv2v](https://github.com/zachjs/sv2v) |
@@ -137,17 +137,21 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 
 ## Test results
 
-- `full_test.hex`: 392 instructions in 542 cycles, 22,380 checks, 0 errors. Uses all 37
+- `full_test.hex`: 392 instructions in 542 cycles, 22,929 checks, 0 errors. Uses all 37
   instructions. With slow memories: 995 cycles
-- `csr_test.hex`: 129 instructions in 167 cycles, 7,690 checks, 0 errors
-- `trap_test.hex`: 397 instructions in 571 cycles, 23,441 checks, 0 errors. 38 traps
-- Random test: 1,000 programs, 987,082 instructions, no differences, with fast and with slow
+- `csr_test.hex`: 138 instructions in 176 cycles, 8,245 checks, 0 errors
+- `trap_test.hex`: 397 instructions in 571 cycles, 24,050 checks, 0 errors. 38 traps
+- Random test: 1,000 programs, 987,078 instructions, no differences, with fast and with slow
   memories. Every second program gets random interrupts, about 31,000 in total. The
   programs often use a result directly after it was calculated or loaded, because that is
   where a pipeline can go wrong. `logs/random.log` counts these cases and the traps
-- Official RISC-V tests: all 41 RV32I tests pass, with fast and with slow memories. Two
-  more can't run here: `fence_i` writes to its own program, and `ma_data` needs misaligned
-  loads and stores
+- Official RISC-V tests: 62 tests pass, with fast and with slow memories: 41 for RV32I, 8
+  for multiply and divide, and 13 for machine mode. Five more can't run here: `fence_i`
+  writes to its own program, `ma_data` needs misaligned loads and stores, and `breakpoint`,
+  `pmpaddr` and `zicntr` test optional parts that this CPU does not have
+- The official test `instret_overflow` found a mistake that the CPU and both of our models
+  had in common: an instruction that writes `minstreth` counted itself in `minstret`. It is
+  corrected
 - 33 pipeline bugs were planted on purpose. The random test found all of them, the official
   tests 31 and `full_test.hex` 25
 - `irq_test.hex`: 2,499 instructions in 3,694 cycles, 149,416 checks, 0 errors. 50
@@ -172,16 +176,17 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   found all of them, `full_test.hex` with slow memories 15, but with fast memories only 1
 - In 102 random programs, the number of cycles was exactly as calculated (Stage 2, fast
   memories)
-- Speed: 60.5 to 65.7 MHz on a Lattice ECP5 FPGA with both memories (twelve runs of
-  nextpnr, 63.1 on average). The single-cycle CPU reached 27.6 MHz
-- Size: 4,678 LUTs, 1,969 flops, 4 hardware multipliers, and 6 block RAMs for both memories.
+- Speed: 61.6 to 66.3 MHz on a Lattice ECP5 FPGA with both memories (twelve runs of
+  nextpnr, 64.1 on average). The single-cycle CPU reached 27.6 MHz
+- Size: 4,582 LUTs, 1,969 flops, 4 hardware multipliers, and 6 block RAMs for both memories.
   No latches
 
 Not tested yet: real hardware.
 
 ## Known limits
 
-- The official tests for multiply and divide are not used yet
+- These optional parts of RISC-V are not there: debug registers, memory protection (PMP), and
+  the counters `cycle` and `instret` for user programs. `mcycle` and `minstret` exist
 - An interrupt input must be synchronous to the clock and stay 1 until the trap handler has
   dealt with it
 - Misaligned loads and stores are not done by the hardware. They cause a trap
@@ -208,13 +213,14 @@ coverage report shows which instructions the program did not use.
 
 ## Official tests
 
-`official_tests/riscv-tests/` is a copy of the RV32I tests from
+`official_tests/riscv-tests/` is a copy of tests from
 [riscv-software-src/riscv-tests](https://github.com/riscv-software-src/riscv-tests)
 (commit d11abcf, BSD license, see `LICENSE` there). They are not changed. Only the start
-code, `official_tests/riscv_test.h`, is our own, because the original one needs CSRs.
+code, `official_tests/riscv_test.h`, is our own. The three groups are `rv32ui` (RV32I),
+`rv32um` (multiply and divide) and `rv32mi` (machine mode).
 
 Every test checks its own results, so it also finds a mistake that the CPU and our models
-have in common. To run only some of them: `official_tests/run.sh add lw`.
+have in common. To run only some of them: `official_tests/run.sh add div csr`.
 
 ## EDA Playground
 

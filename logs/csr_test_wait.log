@@ -1,6 +1,6 @@
 WARNING: rtl/standard_macros.sv:118: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 VCD info: dumpfile dump.vcd opened for output.
-WARNING: tb/testbench.sv:750: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+WARNING: tb/testbench.sv:752: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 
 cycle  pc        instr     label   assembly                      check expected result
 -- 1. Values after reset
@@ -89,71 +89,80 @@ cycle  pc        instr     label   assembly                      check expected 
   146  0000013c  b02024f3          csrrs x9, minstret, x0        ok    x9 = -1 
   147  00000140  b0202573          csrrs x10, minstret, x0       ok    x10 = 0 
   149  00000144  b82025f3          csrrs x11, minstreth, x0      ok    x11 = 1 
+-- A write to one half: the instruction does not count itself in the other half either
+  153  00000148  b0241073          csrrw x0, minstret, x8        ok    CSR b02 = ffffffff 
+  154  0000014c  b8241073          csrrw x0, minstreth, x8       ok    CSR b82 = ffffffff 
+  158  00000150  b02024f3          csrrs x9, minstret, x0        ok    x9 = -1 
+  159  00000154  b0202573          csrrs x10, minstret, x0       ok    x10 = 0 
+  160  00000158  b82025f3          csrrs x11, minstreth, x0      ok    x11 = 0 
+  161  0000015c  b0241073          csrrw x0, minstret, x8        ok    CSR b02 = ffffffff 
+  162  00000160  b022d073          csrrwi x0, minstret, 5        ok    CSR b02 = 00000005 
+  163  00000164  b82024f3          csrrs x9, minstreth, x0       ok    x9 = 0 
+  164  00000168  b0202573          csrrs x10, minstret, x0       ok    x10 = 6 
 -- 7. mcycle: counts all the time
-  153  00000148  b00020f3          csrrs x1, mcycle, x0          ok    x1 = 146 
-  154  0000014c  b0002173          csrrs x2, mcycle, x0          ok    x2 = 148 
-  158  00000150  0020b1b3          sltu x3, x1, x2               ok    x3 = 1 
-  159  00000154  b8002273          csrrs x4, mcycleh, x0         ok    x4 = 0 
-  160  00000158  b0005073          csrrwi x0, mcycle, 0          ok    CSR b00 = 00000000 
-  161  0000015c  b00022f3          csrrs x5, mcycle, x0          ok    x5 = 0 
-  162  00000160  0142b313          sltiu x6, x5, 20              ok    x6 = 1 
+  167  0000016c  b00020f3          csrrs x1, mcycle, x0          ok    x1 = 162 
+  168  00000170  b0002173          csrrs x2, mcycle, x0          ok    x2 = 163 
+  169  00000174  0020b1b3          sltu x3, x1, x2               ok    x3 = 1 
+  170  00000178  b8002273          csrrs x4, mcycleh, x0         ok    x4 = 0 
+  174  0000017c  b0005073          csrrwi x0, mcycle, 0          ok    CSR b00 = 00000000 
+  177  00000180  b00022f3          csrrs x5, mcycle, x0          ok    x5 = 0 
+  178  00000184  0142b313          sltiu x6, x5, 20              ok    x6 = 1 
 -- 8. Illegal: these cause a trap, and the handler skips them
-  163  00000164  01400e6f          jal x28, traps                ok    x28 = 360 jump to 00000178
-  168  00000178  305e1073  traps:  csrrw x0, mtvec, x28          ok    CSR 305 = 00000168 
-  169  0000017c  04d00093          addi x1, x0, 77               ok    x1 = 77 
-  170  00000180  34009073          csrrw x0, mscratch, x1        ok    CSR 340 = 0000004d 
-  174  00000184  f1409073          csrrw x0, mhartid, x1: read-  ok    trap 2, handler at 00000168
-  180  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 388 
-  183  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 392 
-  187  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 00000188 
-  188  00000174  30200073          mret                          ok    back to 00000188
-  194  00000188  f1416173          csrrsi x2, mhartid, 2: read-  ok    trap 2, handler at 00000168
-  202  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 392 
-  203  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 396 
-  204  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 0000018c 
-  206  00000174  30200073          mret                          ok    back to 0000018c
-  209  0000018c  7c009173          csrrw x2, 0x7C0, x1: does no  ok    trap 2, handler at 00000168
-  212  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 396 
-  213  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 400 
-  214  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 00000190 
-  217  00000174  30200073          mret                          ok    back to 00000190
-  222  00000190  30202173          csrrs x2, medeleg, x0: does   ok    trap 2, handler at 00000168
-  231  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 400 
-  232  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 404 
-  233  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 00000194 
-  234  00000174  30200073          mret                          ok    back to 00000194
-  240  00000194  b0102173          csrrs x2, 0xB01, x0: does no  ok    trap 2, handler at 00000168
-  245  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 404 
-  246  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 408 
-  249  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 00000198 
-  250  00000174  30200073          mret                          ok    back to 00000198
-  257  00000198  c0002173          csrrs x2, cycle, x0: does no  ok    trap 2, handler at 00000168
-  264  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 408 
-  265  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 412 
-  269  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 0000019c 
-  270  00000174  30200073          mret                          ok    back to 0000019c
-  276  0000019c  3400c173          funct3 = 4: not an instructi  ok    trap 2, handler at 00000168
-  280  00000168  34102e73          csrrs x28, mepc, x0           ok    x28 = 412 
-  281  0000016c  004e0e13          addi x28, x28, 4              ok    x28 = 416 
-  282  00000170  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 000001a0 
-  285  00000174  30200073          mret                          ok    back to 000001a0
-  290  000001a0  340021f3          csrrs x3, mscratch, x0        ok    x3 = 77 
-  291  000001a4  b0202273          csrrs x4, minstret, x0        ok    x4 = 42 
-  292  000001a8  0000006f  stop:   jal x0, stop                  ok    jump to 000001a8
+  180  00000188  01400e6f          jal x28, traps                ok    x28 = 396 jump to 0000019c
+  188  0000019c  305e1073  traps:  csrrw x0, mtvec, x28          ok    CSR 305 = 0000018c 
+  189  000001a0  04d00093          addi x1, x0, 77               ok    x1 = 77 
+  193  000001a4  34009073          csrrw x0, mscratch, x1        ok    CSR 340 = 0000004d 
+  194  000001a8  f1409073          csrrw x0, mhartid, x1: read-  ok    trap 2, handler at 0000018c
+  202  0000018c  34102e73          csrrs x28, mepc, x0           ok    x28 = 424 
+  203  00000190  004e0e13          addi x28, x28, 4              ok    x28 = 428 
+  204  00000194  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 000001ac 
+  206  00000198  30200073          mret                          ok    back to 000001ac
+  209  000001ac  f1416173          csrrsi x2, mhartid, 2: read-  ok    trap 2, handler at 0000018c
+  212  0000018c  34102e73          csrrs x28, mepc, x0           ok    x28 = 428 
+  213  00000190  004e0e13          addi x28, x28, 4              ok    x28 = 432 
+  214  00000194  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 000001b0 
+  217  00000198  30200073          mret                          ok    back to 000001b0
+  222  000001b0  7c009173          csrrw x2, 0x7C0, x1: does no  ok    trap 2, handler at 0000018c
+  231  0000018c  34102e73          csrrs x28, mepc, x0           ok    x28 = 432 
+  232  00000190  004e0e13          addi x28, x28, 4              ok    x28 = 436 
+  233  00000194  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 000001b4 
+  234  00000198  30200073          mret                          ok    back to 000001b4
+  240  000001b4  30202173          csrrs x2, medeleg, x0: does   ok    trap 2, handler at 0000018c
+  245  0000018c  34102e73          csrrs x28, mepc, x0           ok    x28 = 436 
+  246  00000190  004e0e13          addi x28, x28, 4              ok    x28 = 440 
+  249  00000194  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 000001b8 
+  250  00000198  30200073          mret                          ok    back to 000001b8
+  257  000001b8  b0102173          csrrs x2, 0xB01, x0: does no  ok    trap 2, handler at 0000018c
+  264  0000018c  34102e73          csrrs x28, mepc, x0           ok    x28 = 440 
+  265  00000190  004e0e13          addi x28, x28, 4              ok    x28 = 444 
+  269  00000194  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 000001bc 
+  270  00000198  30200073          mret                          ok    back to 000001bc
+  276  000001bc  c0002173          csrrs x2, cycle, x0: does no  ok    trap 2, handler at 0000018c
+  280  0000018c  34102e73          csrrs x28, mepc, x0           ok    x28 = 444 
+  281  00000190  004e0e13          addi x28, x28, 4              ok    x28 = 448 
+  282  00000194  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 000001c0 
+  285  00000198  30200073          mret                          ok    back to 000001c0
+  290  000001c0  3400c173          funct3 = 4: not an instructi  ok    trap 2, handler at 0000018c
+  295  0000018c  34102e73          csrrs x28, mepc, x0           ok    x28 = 448 
+  296  00000190  004e0e13          addi x28, x28, 4              ok    x28 = 452 
+  297  00000194  341e1073          csrrw x0, mepc, x28           ok    CSR 341 = 000001c4 
+  299  00000198  30200073          mret                          ok    back to 000001c4
+  302  000001c4  340021f3          csrrs x3, mscratch, x0        ok    x3 = 77 
+  306  000001c8  b0202273          csrrs x4, minstret, x0        ok    x4 = 47 
+  307  000001cc  0000006f  stop:   jal x0, stop                  ok    jump to 000001cc
 
 x1 = 77
-x2 = 148
+x2 = 163
 x3 = 77
-x4 = 42
+x4 = 47
 x6 = 1
 x8 = -1
-x9 = -1
-x11 = 1
+x10 = 6
 x12 = 6280
 x13 = 6272
-x28 = 416
-Coverage: 9 of 45 instructions used, plus 0 fence, 89 CSR, 7 traps and 0 interrupts
+x28 = 452
+Coverage: 9 of 45 instructions used, plus 0 fence, 98 CSR, 7 traps and 0 interrupts
   Not used, so not tested: bne    blt    bge    bltu   bgeu   sll    slt    xor    srl    sra    or     and    mul    mulh   mulhsu mulhu  div    divu   rem    remu   slti   xori   ori    andi   slli   srli   srai   lui    auipc  jalr   lb     lh     lbu    lhu    sb     sh    
   beq    taken 0, not taken 1  <-- only one direction tested
-TEST PASSED: 129 instructions in 292 cycles, 12492 checks, 0 errors
-tb/testbench.sv:889: $finish called at 2930000 (1ps)
+TEST PASSED: 138 instructions in 307 cycles, 13092 checks, 0 errors
+tb/testbench.sv:891: $finish called at 3080000 (1ps)

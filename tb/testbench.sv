@@ -432,7 +432,9 @@ module testbench;
       if (e_mem_write)
         for (k = 0; k < e_mem_size; k = k + 1)
           m_mem[(e_mem_addr + k) & 32'hFFF] = e_mem_value[8*k +: 8];
-      if (!e_trap) m_instret = m_instret + 64'd1; // The write comes after counting
+      // An instruction that writes minstret or minstreth does not count itself
+      if (!e_trap && !(e_csr_write && (e_csr_addr == MINSTRET || e_csr_addr == MINSTRETH)))
+        m_instret = m_instret + 64'd1;
       if (e_trap) begin
         m_csr[12'h341] = m_pc;
         m_csr[12'h342] = e_cause;

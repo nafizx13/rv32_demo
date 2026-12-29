@@ -285,21 +285,27 @@ module rv32_csr
   // minstret already counts in execute, because every instruction that leaves execute
   // without a trap will finish. So a program always reads the exact number of instructions
   // before the read.
-  // A write is more important than counting.
+  // A write is more important than counting. An instruction that writes one half of
+  // minstret does not count itself in the other half either.
   logic [63:0] mcycle;
   logic [63:0] mcycle_plus1;
   logic [63:0] mcycle_d;
   logic [63:0] minstret;
   logic [63:0] minstret_plus1;
+  logic        minstret_write; // One of the two halves is written
+  logic [63:0] minstret_count; // The new value, if nothing is written
   logic [63:0] minstret_d;
 
   assign mcycle_plus1[63:0]   = mcycle[63:0]   + 64'd1;
   assign minstret_plus1[63:0] = minstret[63:0] + 64'd1;
 
+  assign minstret_write       = write & (sel_minstret | sel_minstreth);
+  assign minstret_count[63:0] = minstret_write ? minstret[63:0] : minstret_plus1[63:0];
+
   assign mcycle_d[63:32]   = (write & sel_mcycleh)   ? new_value[31:0] : mcycle_plus1[63:32];
   assign mcycle_d[31:0]    = (write & sel_mcycle)    ? new_value[31:0] : mcycle_plus1[31:0];
-  assign minstret_d[63:32] = (write & sel_minstreth) ? new_value[31:0] : minstret_plus1[63:32];
-  assign minstret_d[31:0]  = (write & sel_minstret)  ? new_value[31:0] : minstret_plus1[31:0];
+  assign minstret_d[63:32] = (write & sel_minstreth) ? new_value[31:0] : minstret_count[63:32];
+  assign minstret_d[31:0]  = (write & sel_minstret)  ? new_value[31:0] : minstret_count[31:0];
 
   dff # (
     .FLOP_WIDTH  ( 64    ),

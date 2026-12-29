@@ -113,6 +113,8 @@ commands, limits and roadmap.
   port exists only with `RV32_RETIRE_PORT` defined, and the CPU must never use it. Inside
   the CPU they only look at the registers (`dut.u_core.u_regfile.regs`) and the RAMs of
   `rv32_dmem`. Update these paths when an instance is renamed
+- If an official test fails, it is right and we are wrong, until the specification says
+  otherwise. Then the CPU and both models may have the same mistake
 - `official_tests/riscv-tests/` is a copy of the official tests. Never change it. The start
   code `official_tests/riscv_test.h` is ours. A test passes when x3 = 1 at the end
 - `.hex` files in `programs/` are generated. Edit the `.s` file and run `make hex`
@@ -135,12 +137,13 @@ commands, limits and roadmap.
 
 - Build order: 1. official RV32I tests (done), 2. CSRs (done), 3. exceptions and `mret` (done),
   4. interrupts and `wfi` (done), 5. multiply (done),
-  6. divide (done), 7. official tests for M and machine mode
+  6. divide (done), 7. official tests for M and machine mode (done), Stage 3 document
 - Only machine mode
 - CSRs are read and written in execute. The old value replaces the ALU result before EX/MEM,
   so forwarding needs no change. The CSR address is the immediate, and the constant of
   csrrwi, csrrsi and csrrci is the rs1 field
-- `minstret` counts in execute: every valid instruction that leaves execute will finish
+- `minstret` counts in execute: every valid instruction that leaves execute will finish. An
+  instruction that writes `minstret` or `minstreth` does not count itself
 - The hazard unit uses `uses_rs1` and `uses_rs2` from the opcode, not `legal`. The CSR check
   in that path made the clock slow
 - Traps are decided in execute and use the same path as a taken jump. The instruction becomes
