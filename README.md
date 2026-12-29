@@ -49,7 +49,7 @@ next run replaces them, and git keeps the old versions. Waveforms go to `build/`
     random_test/      Random program generator and Python model of RV32I
     tools/make_hex.py Assembly to commented hex
     eda_playground/   design.sv for edaplayground.com
-    docs/             PDFs: Stage 1 microarchitecture, RV32IM instruction summary
+    docs/             Documents, see the list at the end
     logs/             Logs of the latest test runs
     PROJECT_RULES.md  Coding rules and design decisions
 
@@ -95,6 +95,7 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 - The random test also found all 7 imitated pipeline bugs. `full_test.hex` found 5 of them
 - Synthesis for Xilinx 7-series with Yosys: 1,637 LUTs and 1,024 flops for
   `rv32_core`, no latches
+- Speed: 27.6 MHz on a Lattice ECP5 FPGA, with both memories (place and route with nextpnr)
 
 Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware.
 
@@ -136,5 +137,8 @@ newest Icarus Verilog with `-g2012`.
 - [Stage 1 microarchitecture](docs/RV32I%20CPU%20Stage%201%20microarchitecture.pdf):
   block diagrams, signals, waveforms and registers of every module. It describes the
   `stage1` version, without the retire port
+- [Why the CPU needs a pipeline](docs/Why%20the%20CPU%20needs%20a%20pipeline.pdf): measured
+  clock speed, the longest path, and the bugs a pipeline must avoid.
+  [Word version](docs/Why%20the%20CPU%20needs%20a%20pipeline.docx)
 - [RV32IM instruction summary](docs/RV32IM%20instruction%20summary.pdf): the encoding
   and operation of every instruction
