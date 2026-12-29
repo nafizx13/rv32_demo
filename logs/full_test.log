@@ -221,165 +221,165 @@ cycle  pc        instr     label   assembly                      check expected 
   275  00000210  000a0b13  outer:  addi x22, x20, 0              ok    x22 = 256 
   276  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 5 
   277  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = -3 
-  279  0000021c  00535663          bge x6, x5, noswap            ok    
-  280  00000220  006b2023          sw x6, 0(x22)                 ok    memory[256] = -3 
-  281  00000224  005b2223          sw x5, 4(x22)                 ok    memory[260] = 5 
-  282  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 260 
-  283  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
-  286  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 5 
-  287  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 9 
-  289  0000021c  00535663          bge x6, x5, noswap            ok    jump to 00000228
-  292  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 264 
-  293  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
-  296  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 9 
-  297  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 0 
-  299  0000021c  00535663          bge x6, x5, noswap            ok    
-  300  00000220  006b2023          sw x6, 0(x22)                 ok    memory[264] = 0 
-  301  00000224  005b2223          sw x5, 4(x22)                 ok    memory[268] = 9 
-  302  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 268 
-  303  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
-  306  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 9 
-  307  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = -8 
-  309  0000021c  00535663          bge x6, x5, noswap            ok    
-  310  00000220  006b2023          sw x6, 0(x22)                 ok    memory[268] = -8 
-  311  00000224  005b2223          sw x5, 4(x22)                 ok    memory[272] = 9 
-  312  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 272 
-  313  0000022c  ff5b64e3          bltu x22, x21, inner          ok    
-  314  00000230  ffca8a93          addi x21, x21, -4             ok    x21 = 268 
-  315  00000234  fd4a9ee3          bne x21, x20, outer           ok    jump to 00000210
-  318  00000210  000a0b13  outer:  addi x22, x20, 0              ok    x22 = 256 
-  319  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = -3 
-  320  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 5 
-  322  0000021c  00535663          bge x6, x5, noswap            ok    jump to 00000228
-  325  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 260 
-  326  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
-  329  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 5 
-  330  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 0 
-  332  0000021c  00535663          bge x6, x5, noswap            ok    
-  333  00000220  006b2023          sw x6, 0(x22)                 ok    memory[260] = 0 
-  334  00000224  005b2223          sw x5, 4(x22)                 ok    memory[264] = 5 
-  335  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 264 
-  336  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
-  339  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 5 
-  340  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = -8 
-  342  0000021c  00535663          bge x6, x5, noswap            ok    
-  343  00000220  006b2023          sw x6, 0(x22)                 ok    memory[264] = -8 
-  344  00000224  005b2223          sw x5, 4(x22)                 ok    memory[268] = 5 
-  345  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 268 
-  346  0000022c  ff5b64e3          bltu x22, x21, inner          ok    
-  347  00000230  ffca8a93          addi x21, x21, -4             ok    x21 = 264 
-  348  00000234  fd4a9ee3          bne x21, x20, outer           ok    jump to 00000210
-  351  00000210  000a0b13  outer:  addi x22, x20, 0              ok    x22 = 256 
-  352  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = -3 
-  353  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 0 
-  355  0000021c  00535663          bge x6, x5, noswap            ok    jump to 00000228
-  358  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 260 
-  359  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
-  362  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 0 
-  363  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = -8 
-  365  0000021c  00535663          bge x6, x5, noswap            ok    
-  366  00000220  006b2023          sw x6, 0(x22)                 ok    memory[260] = -8 
-  367  00000224  005b2223          sw x5, 4(x22)                 ok    memory[264] = 0 
-  368  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 264 
-  369  0000022c  ff5b64e3          bltu x22, x21, inner          ok    
-  370  00000230  ffca8a93          addi x21, x21, -4             ok    x21 = 260 
-  371  00000234  fd4a9ee3          bne x21, x20, outer           ok    jump to 00000210
-  374  00000210  000a0b13  outer:  addi x22, x20, 0              ok    x22 = 256 
-  375  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = -3 
-  376  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = -8 
-  378  0000021c  00535663          bge x6, x5, noswap            ok    
-  379  00000220  006b2023          sw x6, 0(x22)                 ok    memory[256] = -8 
-  380  00000224  005b2223          sw x5, 4(x22)                 ok    memory[260] = -3 
-  381  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 260 
-  382  0000022c  ff5b64e3          bltu x22, x21, inner          ok    
-  383  00000230  ffca8a93          addi x21, x21, -4             ok    x21 = 256 
-  384  00000234  fd4a9ee3          bne x21, x20, outer           ok    
-  385  00000238  000a2783          lw x15, 0(x20)                ok    x15 = -8 
-  386  0000023c  004a2803          lw x16, 4(x20)                ok    x16 = -3 
-  387  00000240  008a2883          lw x17, 8(x20)                ok    x17 = 0 
-  388  00000244  00ca2903          lw x18, 12(x20)               ok    x18 = 5 
-  389  00000248  010a2983          lw x19, 16(x20)               ok    x19 = 9 
+  280  0000021c  00535663          bge x6, x5, noswap            ok    
+  281  00000220  006b2023          sw x6, 0(x22)                 ok    memory[256] = -3 
+  282  00000224  005b2223          sw x5, 4(x22)                 ok    memory[260] = 5 
+  283  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 260 
+  284  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
+  287  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 5 
+  288  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 9 
+  291  0000021c  00535663          bge x6, x5, noswap            ok    jump to 00000228
+  294  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 264 
+  295  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
+  298  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 9 
+  299  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 0 
+  302  0000021c  00535663          bge x6, x5, noswap            ok    
+  303  00000220  006b2023          sw x6, 0(x22)                 ok    memory[264] = 0 
+  304  00000224  005b2223          sw x5, 4(x22)                 ok    memory[268] = 9 
+  305  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 268 
+  306  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
+  309  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 9 
+  310  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = -8 
+  313  0000021c  00535663          bge x6, x5, noswap            ok    
+  314  00000220  006b2023          sw x6, 0(x22)                 ok    memory[268] = -8 
+  315  00000224  005b2223          sw x5, 4(x22)                 ok    memory[272] = 9 
+  316  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 272 
+  317  0000022c  ff5b64e3          bltu x22, x21, inner          ok    
+  318  00000230  ffca8a93          addi x21, x21, -4             ok    x21 = 268 
+  319  00000234  fd4a9ee3          bne x21, x20, outer           ok    jump to 00000210
+  322  00000210  000a0b13  outer:  addi x22, x20, 0              ok    x22 = 256 
+  323  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = -3 
+  324  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 5 
+  327  0000021c  00535663          bge x6, x5, noswap            ok    jump to 00000228
+  330  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 260 
+  331  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
+  334  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 5 
+  335  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 0 
+  338  0000021c  00535663          bge x6, x5, noswap            ok    
+  339  00000220  006b2023          sw x6, 0(x22)                 ok    memory[260] = 0 
+  340  00000224  005b2223          sw x5, 4(x22)                 ok    memory[264] = 5 
+  341  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 264 
+  342  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
+  345  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 5 
+  346  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = -8 
+  349  0000021c  00535663          bge x6, x5, noswap            ok    
+  350  00000220  006b2023          sw x6, 0(x22)                 ok    memory[264] = -8 
+  351  00000224  005b2223          sw x5, 4(x22)                 ok    memory[268] = 5 
+  352  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 268 
+  353  0000022c  ff5b64e3          bltu x22, x21, inner          ok    
+  354  00000230  ffca8a93          addi x21, x21, -4             ok    x21 = 264 
+  355  00000234  fd4a9ee3          bne x21, x20, outer           ok    jump to 00000210
+  358  00000210  000a0b13  outer:  addi x22, x20, 0              ok    x22 = 256 
+  359  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = -3 
+  360  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = 0 
+  363  0000021c  00535663          bge x6, x5, noswap            ok    jump to 00000228
+  366  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 260 
+  367  0000022c  ff5b64e3          bltu x22, x21, inner          ok    jump to 00000214
+  370  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = 0 
+  371  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = -8 
+  374  0000021c  00535663          bge x6, x5, noswap            ok    
+  375  00000220  006b2023          sw x6, 0(x22)                 ok    memory[260] = -8 
+  376  00000224  005b2223          sw x5, 4(x22)                 ok    memory[264] = 0 
+  377  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 264 
+  378  0000022c  ff5b64e3          bltu x22, x21, inner          ok    
+  379  00000230  ffca8a93          addi x21, x21, -4             ok    x21 = 260 
+  380  00000234  fd4a9ee3          bne x21, x20, outer           ok    jump to 00000210
+  383  00000210  000a0b13  outer:  addi x22, x20, 0              ok    x22 = 256 
+  384  00000214  000b2283  inner:  lw x5, 0(x22)                 ok    x5 = -3 
+  385  00000218  004b2303          lw x6, 4(x22)                 ok    x6 = -8 
+  388  0000021c  00535663          bge x6, x5, noswap            ok    
+  389  00000220  006b2023          sw x6, 0(x22)                 ok    memory[256] = -8 
+  390  00000224  005b2223          sw x5, 4(x22)                 ok    memory[260] = -3 
+  391  00000228  004b0b13  noswap: addi x22, x22, 4              ok    x22 = 260 
+  392  0000022c  ff5b64e3          bltu x22, x21, inner          ok    
+  393  00000230  ffca8a93          addi x21, x21, -4             ok    x21 = 256 
+  394  00000234  fd4a9ee3          bne x21, x20, outer           ok    
+  395  00000238  000a2783          lw x15, 0(x20)                ok    x15 = -8 
+  396  0000023c  004a2803          lw x16, 4(x20)                ok    x16 = -3 
+  397  00000240  008a2883          lw x17, 8(x20)                ok    x17 = 0 
+  398  00000244  00ca2903          lw x18, 12(x20)               ok    x18 = 5 
+  399  00000248  010a2983          lw x19, 16(x20)               ok    x19 = 9 
 -- 12. fence does nothing. The others are illegal and must change nothing
-  390  0000024c  0330000f          fence rw, rw                  ok    
-  391  00000250  021080b3          mul x1, x1, x1 (Stage 3)      ok    
-  392  00000254  00000073          ecall (Stage 3)               ok    
-  393  00000258  00002063          branch with funct3 = 2        ok    
-  394  0000025c  00003003          load with funct3 = 3          ok    
-  395  00000260  00003023          store with funct3 = 3         ok    
-  396  00000264  40001033          sll with a wrong funct7       ok    
-  397  00000268  00000000          all zeros                     ok    
+  400  0000024c  0330000f          fence rw, rw                  ok    
+  401  00000250  021080b3          mul x1, x1, x1 (Stage 3)      ok    
+  402  00000254  00000073          ecall (Stage 3)               ok    
+  403  00000258  00002063          branch with funct3 = 2        ok    
+  404  0000025c  00003003          load with funct3 = 3          ok    
+  405  00000260  00003023          store with funct3 = 3         ok    
+  406  00000264  40001033          sll with a wrong funct7       ok    
+  407  00000268  00000000          all zeros                     ok    
 -- 13. Long jumps, which use immediate bit 11
-  398  0000026c  18000ae3          beq x0, x0, far               ok    jump to 00000c00
+  408  0000026c  18000ae3          beq x0, x0, far               ok    jump to 00000c00
 -- 16. Far section, reached from section 13 (address 0C00 = word 300 in hex)
-  401  00000c00  02900d13  far:    addi x26, x0, 41              ok    x26 = 41 
-  402  00000c04  008000ef          jal x1, far2                  ok    x1 = 3080 jump to 00000c0c
-  405  00000c0c  e68ff06f  far2:   jal x0, back                  ok    jump to 00000274
+  411  00000c00  02900d13  far:    addi x26, x0, 41              ok    x26 = 41 
+  412  00000c04  008000ef          jal x1, far2                  ok    x1 = 3080 jump to 00000c0c
+  415  00000c0c  e68ff06f  far2:   jal x0, back                  ok    jump to 00000274
 -- 13. Long jumps, which use immediate bit 11
-  408  00000274  001d0d13  back:   addi x26, x26, 1              ok    x26 = 42 
-  409  00000278  0040006f          jal x0, regs                  ok    jump to 0000027c
+  418  00000274  001d0d13  back:   addi x26, x26, 1              ok    x26 = 42 
+  419  00000278  0040006f          jal x0, regs                  ok    jump to 0000027c
 -- 14. Every register: write a different value to each, then add them all
-  412  0000027c  dcd00093  regs:   addi x1, x0, -563             ok    x1 = -563 
-  413  00000280  df200113          addi x2, x0, -526             ok    x2 = -526 
-  414  00000284  e1700193          addi x3, x0, -489             ok    x3 = -489 
-  415  00000288  e3c00213          addi x4, x0, -452             ok    x4 = -452 
-  416  0000028c  e6100293          addi x5, x0, -415             ok    x5 = -415 
-  417  00000290  e8600313          addi x6, x0, -378             ok    x6 = -378 
-  418  00000294  eab00393          addi x7, x0, -341             ok    x7 = -341 
-  419  00000298  ed000413          addi x8, x0, -304             ok    x8 = -304 
-  420  0000029c  ef500493          addi x9, x0, -267             ok    x9 = -267 
-  421  000002a0  f1a00513          addi x10, x0, -230            ok    x10 = -230 
-  422  000002a4  f3f00593          addi x11, x0, -193            ok    x11 = -193 
-  423  000002a8  f6400613          addi x12, x0, -156            ok    x12 = -156 
-  424  000002ac  f8900693          addi x13, x0, -119            ok    x13 = -119 
-  425  000002b0  fae00713          addi x14, x0, -82             ok    x14 = -82 
-  426  000002b4  fd300793          addi x15, x0, -45             ok    x15 = -45 
-  427  000002b8  ff800813          addi x16, x0, -8              ok    x16 = -8 
-  428  000002bc  01d00893          addi x17, x0, 29              ok    x17 = 29 
-  429  000002c0  04200913          addi x18, x0, 66              ok    x18 = 66 
-  430  000002c4  06700993          addi x19, x0, 103             ok    x19 = 103 
-  431  000002c8  08c00a13          addi x20, x0, 140             ok    x20 = 140 
-  432  000002cc  0b100a93          addi x21, x0, 177             ok    x21 = 177 
-  433  000002d0  0d600b13          addi x22, x0, 214             ok    x22 = 214 
-  434  000002d4  0fb00b93          addi x23, x0, 251             ok    x23 = 251 
-  435  000002d8  12000c13          addi x24, x0, 288             ok    x24 = 288 
-  436  000002dc  14500c93          addi x25, x0, 325             ok    x25 = 325 
-  437  000002e0  16a00d13          addi x26, x0, 362             ok    x26 = 362 
-  438  000002e4  18f00d93          addi x27, x0, 399             ok    x27 = 399 
-  439  000002e8  1b400e13          addi x28, x0, 436             ok    x28 = 436 
-  440  000002ec  1d900e93          addi x29, x0, 473             ok    x29 = 473 
-  441  000002f0  1fe00f13          addi x30, x0, 510             ok    x30 = 510 
-  442  000002f4  001f8fb3          add x31, x31, x1              ok    x31 = -563 
-  443  000002f8  002f8fb3          add x31, x31, x2              ok    x31 = -1089 
-  444  000002fc  003f8fb3          add x31, x31, x3              ok    x31 = -1578 
-  445  00000300  004f8fb3          add x31, x31, x4              ok    x31 = -2030 
-  446  00000304  005f8fb3          add x31, x31, x5              ok    x31 = -2445 
-  447  00000308  006f8fb3          add x31, x31, x6              ok    x31 = -2823 
-  448  0000030c  007f8fb3          add x31, x31, x7              ok    x31 = -3164 
-  449  00000310  008f8fb3          add x31, x31, x8              ok    x31 = -3468 
-  450  00000314  009f8fb3          add x31, x31, x9              ok    x31 = -3735 
-  451  00000318  00af8fb3          add x31, x31, x10             ok    x31 = -3965 
-  452  0000031c  00bf8fb3          add x31, x31, x11             ok    x31 = -4158 
-  453  00000320  00cf8fb3          add x31, x31, x12             ok    x31 = -4314 
-  454  00000324  00df8fb3          add x31, x31, x13             ok    x31 = -4433 
-  455  00000328  00ef8fb3          add x31, x31, x14             ok    x31 = -4515 
-  456  0000032c  00ff8fb3          add x31, x31, x15             ok    x31 = -4560 
-  457  00000330  010f8fb3          add x31, x31, x16             ok    x31 = -4568 
-  458  00000334  011f8fb3          add x31, x31, x17             ok    x31 = -4539 
-  459  00000338  012f8fb3          add x31, x31, x18             ok    x31 = -4473 
-  460  0000033c  013f8fb3          add x31, x31, x19             ok    x31 = -4370 
-  461  00000340  014f8fb3          add x31, x31, x20             ok    x31 = -4230 
-  462  00000344  015f8fb3          add x31, x31, x21             ok    x31 = -4053 
-  463  00000348  016f8fb3          add x31, x31, x22             ok    x31 = -3839 
-  464  0000034c  017f8fb3          add x31, x31, x23             ok    x31 = -3588 
-  465  00000350  018f8fb3          add x31, x31, x24             ok    x31 = -3300 
-  466  00000354  019f8fb3          add x31, x31, x25             ok    x31 = -2975 
-  467  00000358  01af8fb3          add x31, x31, x26             ok    x31 = -2613 
-  468  0000035c  01bf8fb3          add x31, x31, x27             ok    x31 = -2214 
-  469  00000360  01cf8fb3          add x31, x31, x28             ok    x31 = -1778 
-  470  00000364  01df8fb3          add x31, x31, x29             ok    x31 = -1305 
-  471  00000368  01ef8fb3          add x31, x31, x30             ok    x31 = -795 
+  422  0000027c  dcd00093  regs:   addi x1, x0, -563             ok    x1 = -563 
+  423  00000280  df200113          addi x2, x0, -526             ok    x2 = -526 
+  424  00000284  e1700193          addi x3, x0, -489             ok    x3 = -489 
+  425  00000288  e3c00213          addi x4, x0, -452             ok    x4 = -452 
+  426  0000028c  e6100293          addi x5, x0, -415             ok    x5 = -415 
+  427  00000290  e8600313          addi x6, x0, -378             ok    x6 = -378 
+  428  00000294  eab00393          addi x7, x0, -341             ok    x7 = -341 
+  429  00000298  ed000413          addi x8, x0, -304             ok    x8 = -304 
+  430  0000029c  ef500493          addi x9, x0, -267             ok    x9 = -267 
+  431  000002a0  f1a00513          addi x10, x0, -230            ok    x10 = -230 
+  432  000002a4  f3f00593          addi x11, x0, -193            ok    x11 = -193 
+  433  000002a8  f6400613          addi x12, x0, -156            ok    x12 = -156 
+  434  000002ac  f8900693          addi x13, x0, -119            ok    x13 = -119 
+  435  000002b0  fae00713          addi x14, x0, -82             ok    x14 = -82 
+  436  000002b4  fd300793          addi x15, x0, -45             ok    x15 = -45 
+  437  000002b8  ff800813          addi x16, x0, -8              ok    x16 = -8 
+  438  000002bc  01d00893          addi x17, x0, 29              ok    x17 = 29 
+  439  000002c0  04200913          addi x18, x0, 66              ok    x18 = 66 
+  440  000002c4  06700993          addi x19, x0, 103             ok    x19 = 103 
+  441  000002c8  08c00a13          addi x20, x0, 140             ok    x20 = 140 
+  442  000002cc  0b100a93          addi x21, x0, 177             ok    x21 = 177 
+  443  000002d0  0d600b13          addi x22, x0, 214             ok    x22 = 214 
+  444  000002d4  0fb00b93          addi x23, x0, 251             ok    x23 = 251 
+  445  000002d8  12000c13          addi x24, x0, 288             ok    x24 = 288 
+  446  000002dc  14500c93          addi x25, x0, 325             ok    x25 = 325 
+  447  000002e0  16a00d13          addi x26, x0, 362             ok    x26 = 362 
+  448  000002e4  18f00d93          addi x27, x0, 399             ok    x27 = 399 
+  449  000002e8  1b400e13          addi x28, x0, 436             ok    x28 = 436 
+  450  000002ec  1d900e93          addi x29, x0, 473             ok    x29 = 473 
+  451  000002f0  1fe00f13          addi x30, x0, 510             ok    x30 = 510 
+  452  000002f4  001f8fb3          add x31, x31, x1              ok    x31 = -563 
+  453  000002f8  002f8fb3          add x31, x31, x2              ok    x31 = -1089 
+  454  000002fc  003f8fb3          add x31, x31, x3              ok    x31 = -1578 
+  455  00000300  004f8fb3          add x31, x31, x4              ok    x31 = -2030 
+  456  00000304  005f8fb3          add x31, x31, x5              ok    x31 = -2445 
+  457  00000308  006f8fb3          add x31, x31, x6              ok    x31 = -2823 
+  458  0000030c  007f8fb3          add x31, x31, x7              ok    x31 = -3164 
+  459  00000310  008f8fb3          add x31, x31, x8              ok    x31 = -3468 
+  460  00000314  009f8fb3          add x31, x31, x9              ok    x31 = -3735 
+  461  00000318  00af8fb3          add x31, x31, x10             ok    x31 = -3965 
+  462  0000031c  00bf8fb3          add x31, x31, x11             ok    x31 = -4158 
+  463  00000320  00cf8fb3          add x31, x31, x12             ok    x31 = -4314 
+  464  00000324  00df8fb3          add x31, x31, x13             ok    x31 = -4433 
+  465  00000328  00ef8fb3          add x31, x31, x14             ok    x31 = -4515 
+  466  0000032c  00ff8fb3          add x31, x31, x15             ok    x31 = -4560 
+  467  00000330  010f8fb3          add x31, x31, x16             ok    x31 = -4568 
+  468  00000334  011f8fb3          add x31, x31, x17             ok    x31 = -4539 
+  469  00000338  012f8fb3          add x31, x31, x18             ok    x31 = -4473 
+  470  0000033c  013f8fb3          add x31, x31, x19             ok    x31 = -4370 
+  471  00000340  014f8fb3          add x31, x31, x20             ok    x31 = -4230 
+  472  00000344  015f8fb3          add x31, x31, x21             ok    x31 = -4053 
+  473  00000348  016f8fb3          add x31, x31, x22             ok    x31 = -3839 
+  474  0000034c  017f8fb3          add x31, x31, x23             ok    x31 = -3588 
+  475  00000350  018f8fb3          add x31, x31, x24             ok    x31 = -3300 
+  476  00000354  019f8fb3          add x31, x31, x25             ok    x31 = -2975 
+  477  00000358  01af8fb3          add x31, x31, x26             ok    x31 = -2613 
+  478  0000035c  01bf8fb3          add x31, x31, x27             ok    x31 = -2214 
+  479  00000360  01cf8fb3          add x31, x31, x28             ok    x31 = -1778 
+  480  00000364  01df8fb3          add x31, x31, x29             ok    x31 = -1305 
+  481  00000368  01ef8fb3          add x31, x31, x30             ok    x31 = -795 
 -- 15. End: jump to itself
-  472  0000036c  0000006f  stop:   jal x0, stop                  ok    jump to 0000036c
+  482  0000036c  0000006f  stop:   jal x0, stop                  ok    jump to 0000036c
 
 x1 = -563
 x2 = -526
@@ -419,5 +419,5 @@ Coverage: 37 of 37 instructions used, plus 1 fence and 7 illegal
   bge   taken 5, not taken 8
   bltu  taken 7, not taken 5
   bgeu  taken 2, not taken 1
-TEST PASSED: 362 instructions in 472 cycles, 20085 checks, 0 errors
-tb/testbench.sv:575: $finish called at 4730000 (1ps)
+TEST PASSED: 362 instructions in 482 cycles, 20445 checks, 0 errors
+tb/testbench.sv:575: $finish called at 4830000 (1ps)

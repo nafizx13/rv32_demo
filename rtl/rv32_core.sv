@@ -10,7 +10,7 @@
 //   five instructions are in progress at once, one in each stage. The name of a
 //   signal starts with its stage: if_, id_, ex_, mem_, wb_.
 //   - Results go from memory and write-back directly to execute (forwarding)
-//   - An instruction waits in decode only for a load in execute (stall)
+//   - An instruction waits in decode only for a loaded value (stall)
 //   - Jumps are decided in execute. The two instructions after a taken jump are
 //     thrown away (flush)
 //   The instruction and data memories are outside, connected through the imem_ and
@@ -192,7 +192,7 @@ module rv32_core
   );
 
   // Logic 5: Hazard unit
-  // Compares the instruction in decode with the one in execute.
+  // Looks for loads in execute and memory that the instruction in decode needs.
   logic        ex_reg_write;
   logic        ex_mem_read;
   logic        ex_mem_write;
@@ -235,6 +235,8 @@ module rv32_core
     .id_branch    ( id_branch         ),
     .ex_mem_read  ( ex_mem_read       ),
     .ex_rd        ( ex_rd[4:0]        ),
+    .mem_mem_read ( mem_mem_read      ),
+    .mem_rd       ( mem_rd[4:0]       ),
     .ex_pc_sel    ( ex_pc_sel         ),
     .fetch_en     ( fetch_en          ),
     .id_flush     ( id_flush          ),
@@ -287,9 +289,11 @@ module rv32_core
   );
 
   // Logic 7: Execute, forwarding
-  // Two muxes choose the newest value of rs1 and rs2. A jal or jalr in memory
-  // would have to give PC + 4, not the ALU result. That never happens: the two
-  // instructions after a taken jump are thrown away.
+  // Two muxes choose the newest value of rs1 and rs2. Only ALU results are
+  // forwarded. That is enough:
+  // - Loaded value: the instruction that needs it waits in decode (Logic 5)
+  // - PC + 4 of a jal or jalr: the two instructions after a taken jump are thrown
+  //   away, so nobody needs it before it can be read from the register file
   logic [1:0]       ex_rs1_sel;
   logic [1:0]       ex_rs2_sel;
   logic [3:0][31:0] rs1_mux_in;
@@ -310,11 +314,11 @@ module rv32_core
 
   assign rs1_mux_in[0][31:0] = ex_rs1_data[31:0];    // FWD_REG
   assign rs1_mux_in[1][31:0] = mem_alu_result[31:0]; // FWD_MEM
-  assign rs1_mux_in[2][31:0] = wb_data[31:0];        // FWD_WB
+  assign rs1_mux_in[2][31:0] = wb_alu_result[31:0];  // FWD_WB
   assign rs1_mux_in[3][31:0] = 32'd0;                // Not used
   assign rs2_mux_in[0][31:0] = ex_rs2_data[31:0];    // FWD_REG
   assign rs2_mux_in[1][31:0] = mem_alu_result[31:0]; // FWD_MEM
-  assign rs2_mux_in[2][31:0] = wb_data[31:0];        // FWD_WB
+  assign rs2_mux_in[2][31:0] = wb_alu_result[31:0];  // FWD_WB
   assign rs2_mux_in[3][31:0] = 32'd0;                // Not used
 
   mux # (

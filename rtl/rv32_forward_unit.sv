@@ -9,8 +9,8 @@
 //   - 1 instruction ahead : it is in memory now
 //   - 2 instructions ahead: it is in write-back now
 //   - 3 instructions ahead: not here, the bypass in rv32_regfile has done it
-//   A load in memory has no value yet. The hazard unit makes sure that nobody
-//   needs it then.
+//   Only ALU results are forwarded. The hazard unit makes sure that nobody in
+//   execute needs a value that is still being loaded.
 //------------------------------------------------------------------------------
 module rv32_forward_unit
   import rv32_pkg::*;

@@ -9,9 +9,9 @@ cycle  pc        instr     label   assembly                      check expected 
     7  00000008  002081b3          add x3, x1, x2                ok    x3 = 12 
     8  0000000c  00302023          sw x3, 0(x0)                  ok    memory[0] = 12 
     9  00000010  00002203          lw x4, 0(x0)                  ok    x4 = 12 
-   11  00000014  401202b3          sub x5, x4, x1                ok    x5 = 7 
-   12  00000018  00418463          beq x3, x4, stop              ok    jump to 00000020
-   15  00000020  0000006f  stop:   jal x0, stop                  ok    jump to 00000020
+   12  00000014  401202b3          sub x5, x4, x1                ok    x5 = 7 
+   13  00000018  00418463          beq x3, x4, stop              ok    jump to 00000020
+   16  00000020  0000006f  stop:   jal x0, stop                  ok    jump to 00000020
 
 x1 = 5
 x2 = 7
@@ -21,5 +21,5 @@ x5 = 7
 Coverage: 7 of 37 instructions used, plus 0 fence and 0 illegal
   Not used, so not tested: bne   blt   bge   bltu  bgeu  sll   slt   sltu  xor   srl   sra   or    and   slti  sltiu xori  ori   andi  slli  srli  srai  lui   auipc jalr  lb    lh    lbu   lhu   sb    sh   
   beq   taken 1, not taken 0  <-- only one direction tested
-TEST PASSED: 8 instructions in 15 cycles, 1643 checks, 0 errors
-tb/testbench.sv:575: $finish called at 160000 (1ps)
+TEST PASSED: 8 instructions in 16 cycles, 1679 checks, 0 errors
+tb/testbench.sv:575: $finish called at 170000 (1ps)
