@@ -4,7 +4,8 @@ A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan 
 to grow it into a small SoC with an AHB-Lite and APB bus.
 
 **Status: Stage 1 is finished.** The single-cycle CPU runs all 37 main RV32I
-instructions, plus `fence`.
+instructions, plus `fence`. Stage 2, the five-stage pipeline, has started. For the
+finished Stage 1 alone, use `git checkout stage1`.
 
 ## Start
 
@@ -75,15 +76,20 @@ Every instruction does all of this in one clock cycle:
 | `rv32_core` | PC, muxes and wires: the CPU without its memories |
 | `rv32_top` | The core and the two memories |
 
+The `retire_` outputs of `rv32_top` report every finished instruction: its address, the
+register or memory it writes, and the next address. The testbenches check this port, so
+they also work for a CPU that needs more than one cycle for an instruction.
+
 Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 
 ## Test results
 
-- `full_test.hex`: 362 cycles, 17,716 checks, 0 errors. Uses all 37 instructions
+- `full_test.hex`: 362 instructions in 362 cycles, 15,763 checks, 0 errors. Uses all 37
+  instructions
 - Random test: 1,000 programs, 403,215 instructions, no differences
-- `full_test.hex` found all 45 bugs that were planted in the CPU on purpose
+- `full_test.hex` and the random test each found all 29 bugs that were planted on purpose
 - Synthesis for Xilinx 7-series with Yosys: 1,637 LUTs and 1,024 flops for
-  `rv32_core`, no latches
+  `rv32_core`, no latches (measured before the retire port was added)
 
 Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware.
 
@@ -115,7 +121,7 @@ newest Icarus Verilog with `-g2012`.
 | Stage | Goal |
 | --- | --- |
 | 1. Single-cycle CPU | **Done** |
-| 2. Five-stage pipeline | Forwarding, stalls, flushes, one-cycle memories |
+| 2. Five-stage pipeline | **In progress.** Forwarding, stalls, flushes, one-cycle memories |
 | 3. Traps and M | CSRs, exceptions, interrupts, multiply, divide, official tests |
 | 4. SoC | AHB-Lite bus, AHB-to-APB bridge, APB peripherals |
 | 5. Finish | Full verification and FPGA |
@@ -123,6 +129,7 @@ newest Icarus Verilog with `-g2012`.
 ## Documents
 
 - [Stage 1 microarchitecture](docs/RV32I%20CPU%20Stage%201%20microarchitecture.pdf):
-  block diagrams, signals, waveforms and registers of every module
+  block diagrams, signals, waveforms and registers of every module. It describes the
+  `stage1` version, without the retire port
 - [RV32IM instruction summary](docs/RV32IM%20instruction%20summary.pdf): the encoding
   and operation of every instruction

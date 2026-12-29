@@ -5,17 +5,29 @@
 // Description :
 //   Connects the CPU to its instruction and data memories. The program starts
 //   when rst_n goes to 1.
-//   pc and illegal are outputs so that the CPU can be watched from outside.
+//   pc and illegal are outputs so that the CPU can be watched from outside. The
+//   retire_ outputs report every finished instruction to the testbenches.
 //------------------------------------------------------------------------------
 module rv32_top # (
   parameter IMEM_WORD_ADDR_WIDTH = 10,
   parameter DMEM_WORD_ADDR_WIDTH = 10,
   parameter INIT_FILE            = "program.hex"
 )(
-  input  logic        clk,    // Clock
-  input  logic        rst_n,  // Active-low asynchronous reset
-  output logic [31:0] pc,     // Address of the current instruction
-  output logic        illegal // Current instruction is not valid
+  input  logic        clk,              // Clock
+  input  logic        rst_n,            // Active-low asynchronous reset
+  output logic [31:0] pc,               // Address of the current instruction
+  output logic        illegal,          // Current instruction is not valid
+  output logic        retire_valid,     // An instruction finishes in this cycle
+  output logic [31:0] retire_pc,        // Its address
+  output logic [31:0] retire_instr,     // The instruction itself
+  output logic [31:0] retire_next_pc,   // Address of the instruction after it
+  output logic        retire_illegal,   // It is not valid and changes nothing
+  output logic        retire_reg_write, // It writes a register
+  output logic [4:0]  retire_rd,        // Register number
+  output logic [31:0] retire_rd_data,   // Value written to the register
+  output logic        retire_mem_write, // It is a store
+  output logic [31:0] retire_mem_addr,  // Store address
+  output logic [31:0] retire_mem_data   // Value of rs2, to be stored
 );
 
   logic [31:0] imem_instr;
@@ -29,17 +41,28 @@ module rv32_top # (
   rv32_core # (
     .RESET_PC ( 32'h0000_0000 )
   ) u_core (
-    .clk             ( clk                   ),
-    .rst_n           ( rst_n                 ),
-    .imem_addr       ( pc[31:0]              ),
-    .imem_instr      ( imem_instr[31:0]      ),
-    .dmem_read       ( dmem_read             ),
-    .dmem_write      ( dmem_write            ),
-    .dmem_funct3     ( dmem_funct3[2:0]      ),
-    .dmem_addr       ( dmem_addr[31:0]       ),
-    .dmem_store_data ( dmem_store_data[31:0] ),
-    .dmem_load_data  ( dmem_load_data[31:0]  ),
-    .illegal         ( illegal               )
+    .clk              ( clk                    ),
+    .rst_n            ( rst_n                  ),
+    .imem_addr        ( pc[31:0]               ),
+    .imem_instr       ( imem_instr[31:0]       ),
+    .dmem_read        ( dmem_read              ),
+    .dmem_write       ( dmem_write             ),
+    .dmem_funct3      ( dmem_funct3[2:0]       ),
+    .dmem_addr        ( dmem_addr[31:0]        ),
+    .dmem_store_data  ( dmem_store_data[31:0]  ),
+    .dmem_load_data   ( dmem_load_data[31:0]   ),
+    .illegal          ( illegal                ),
+    .retire_valid     ( retire_valid           ),
+    .retire_pc        ( retire_pc[31:0]        ),
+    .retire_instr     ( retire_instr[31:0]     ),
+    .retire_next_pc   ( retire_next_pc[31:0]   ),
+    .retire_illegal   ( retire_illegal         ),
+    .retire_reg_write ( retire_reg_write       ),
+    .retire_rd        ( retire_rd[4:0]         ),
+    .retire_rd_data   ( retire_rd_data[31:0]   ),
+    .retire_mem_write ( retire_mem_write       ),
+    .retire_mem_addr  ( retire_mem_addr[31:0]  ),
+    .retire_mem_data  ( retire_mem_data[31:0]  )
   );
 
   rv32_imem # (

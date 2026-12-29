@@ -10,23 +10,35 @@
 //   and data memories are outside, connected through the imem_ and dmem_ ports.
 //   An illegal instruction sets illegal = 1, changes nothing, and the CPU
 //   continues at PC + 4. Traps are added in Stage 3.
+//   The retire_ outputs report every finished instruction to the testbenches.
 //------------------------------------------------------------------------------
 module rv32_core
   import rv32_pkg::*;
 # (
   parameter [31:0] RESET_PC = 32'h0000_0000
 )(
-  input  logic        clk,             // Clock
-  input  logic        rst_n,           // Active-low asynchronous reset
-  output logic [31:0] imem_addr,       // Address of the instruction (the PC)
-  input  logic [31:0] imem_instr,      // Instruction at that address
-  output logic        dmem_read,       // Load
-  output logic        dmem_write,      // Store
-  output logic [2:0]  dmem_funct3,     // Load or store size, signed or unsigned
-  output logic [31:0] dmem_addr,       // Load or store address
-  output logic [31:0] dmem_store_data, // Value to store
-  input  logic [31:0] dmem_load_data,  // Loaded value
-  output logic        illegal          // Current instruction is not valid
+  input  logic        clk,              // Clock
+  input  logic        rst_n,            // Active-low asynchronous reset
+  output logic [31:0] imem_addr,        // Address of the instruction (the PC)
+  input  logic [31:0] imem_instr,       // Instruction at that address
+  output logic        dmem_read,        // Load
+  output logic        dmem_write,       // Store
+  output logic [2:0]  dmem_funct3,      // Load or store size, signed or unsigned
+  output logic [31:0] dmem_addr,        // Load or store address
+  output logic [31:0] dmem_store_data,  // Value to store
+  input  logic [31:0] dmem_load_data,   // Loaded value
+  output logic        illegal,          // Current instruction is not valid
+  output logic        retire_valid,     // An instruction finishes in this cycle
+  output logic [31:0] retire_pc,        // Its address
+  output logic [31:0] retire_instr,     // The instruction itself
+  output logic [31:0] retire_next_pc,   // Address of the instruction after it
+  output logic        retire_illegal,   // It is not valid and changes nothing
+  output logic        retire_reg_write, // It writes a register
+  output logic [4:0]  retire_rd,        // Register number
+  output logic [31:0] retire_rd_data,   // Value written to the register
+  output logic        retire_mem_write, // It is a store
+  output logic [31:0] retire_mem_addr,  // Store address
+  output logic [31:0] retire_mem_data   // Value of rs2, to be stored
 );
 
   // Logic 1: Program counter
@@ -203,5 +215,22 @@ module rv32_core
     .sel ( wb_sel[1:0]                                                     ),
     .out ( wb_data[31:0]                                                   )
   );
+
+  // Logic 9: Retire port
+  // Reports the instruction that finishes in this cycle. The testbenches check
+  // this port, so they do not need to know how many cycles an instruction takes.
+  // In a single-cycle CPU one instruction finishes in every cycle, so
+  // retire_valid is always 1.
+  assign retire_valid          = 1'b1;
+  assign retire_pc[31:0]       = pc[31:0];
+  assign retire_instr[31:0]    = instr[31:0];
+  assign retire_next_pc[31:0]  = pc_next[31:0];
+  assign retire_illegal        = illegal;
+  assign retire_reg_write      = reg_write;
+  assign retire_rd[4:0]        = rd[4:0];
+  assign retire_rd_data[31:0]  = wb_data[31:0];
+  assign retire_mem_write      = dmem_write;
+  assign retire_mem_addr[31:0] = dmem_addr[31:0];
+  assign retire_mem_data[31:0] = dmem_store_data[31:0];
 
 endmodule

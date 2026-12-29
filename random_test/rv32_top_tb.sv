@@ -1,10 +1,10 @@
 //------------------------------------------------------------------------------
 // Block       : rv32_top_tb
 // Description :
-//   Runs program.hex on rv32_top and writes one line per clock cycle to
-//   actual.txt, followed by the final registers and data memory. The format is
+//   Runs program.hex on rv32_top and writes one line per finished instruction
+//   to actual.txt, followed by the final registers and data memory. The format is
 //   the same as expected.txt from rv32_model.py.
-//   Options: +max=N  stop after N cycles (use the same N as the model)
+//   Options: +max=N  stop after N instructions (use the same N as the model)
 //            +wave   write rv32_top_tb.vcd for GTKWave
 //------------------------------------------------------------------------------
 `timescale 1ns/1ps
@@ -14,20 +14,43 @@ module rv32_top_tb;
   logic        rst_n;
   logic [31:0] pc;
   logic        illegal;
+  logic        retire_valid;
+  logic [31:0] retire_pc;
+  logic [31:0] retire_instr;
+  logic [31:0] retire_next_pc;
+  logic        retire_illegal;
+  logic        retire_reg_write;
+  logic [4:0]  retire_rd;
+  logic [31:0] retire_rd_data;
+  logic        retire_mem_write;
+  logic [31:0] retire_mem_addr;
+  logic [31:0] retire_mem_data;
 
   integer file;
-  integer max_cycles;
+  integer max_instr;
   integer cycle;
+  integer finished;   // Finished instructions
   integer i;
   logic   done;
 
   rv32_top # (
     .INIT_FILE ( "program.hex" )
   ) dut (
-    .clk     ( clk     ),
-    .rst_n   ( rst_n   ),
-    .pc      ( pc      ),
-    .illegal ( illegal )
+    .clk              ( clk              ),
+    .rst_n            ( rst_n            ),
+    .pc               ( pc               ),
+    .illegal          ( illegal          ),
+    .retire_valid     ( retire_valid     ),
+    .retire_pc        ( retire_pc        ),
+    .retire_instr     ( retire_instr     ),
+    .retire_next_pc   ( retire_next_pc   ),
+    .retire_illegal   ( retire_illegal   ),
+    .retire_reg_write ( retire_reg_write ),
+    .retire_rd        ( retire_rd        ),
+    .retire_rd_data   ( retire_rd_data   ),
+    .retire_mem_write ( retire_mem_write ),
+    .retire_mem_addr  ( retire_mem_addr  ),
+    .retire_mem_data  ( retire_mem_data  )
   );
 
   // Clock: rising edges at 5, 15, 25 ns...
@@ -35,7 +58,7 @@ module rv32_top_tb;
   always #5 clk = ~clk;
 
   initial begin
-    if (!$value$plusargs("max=%d", max_cycles)) max_cycles = 5000;
+    if (!$value$plusargs("max=%d", max_instr)) max_instr = 5000;
     if ($test$plusargs("wave")) begin
       $dumpfile("rv32_top_tb.vcd");
       $dumpvars(0, rv32_top_tb);
@@ -51,27 +74,33 @@ module rv32_top_tb;
 
     file  = $fopen("actual.txt", "w");
     cycle = 0;
+    finished = 0;
     done  = 1'b0;
     rst_n = 1'b0;
     @(negedge clk);
     rst_n = 1'b1;
 
     while (!done) begin
-      // Record this cycle in the clock's low phase, before the rising edge that
-      // finishes the instruction
+      // Look in the clock's low phase, before the rising edge that finishes the
+      // instruction
       #1;
       cycle = cycle + 1;
-      $fdisplay(file, "%08x %08x %0d %2d %08x %0d %08x %08x %0d",
-        pc, dut.imem_instr,
-        dut.u_core.reg_write,
-        dut.u_core.reg_write ? dut.u_core.rd      : 5'd0,
-        dut.u_core.reg_write ? dut.u_core.wb_data : 32'd0,
-        dut.dmem_write,
-        dut.dmem_write ? dut.dmem_addr       : 32'd0,
-        dut.dmem_write ? dut.dmem_store_data : 32'd0,
-        illegal);
-      // Finished: the instruction jumps to itself, or the cycle limit is reached
-      done = (dut.u_core.pc_next === pc) || (cycle >= max_cycles);
+      if (retire_valid === 1'b1) begin
+        finished = finished + 1;
+        $fdisplay(file, "%08x %08x %0d %2d %08x %0d %08x %08x %0d",
+          retire_pc, retire_instr,
+          retire_reg_write,
+          retire_reg_write ? retire_rd       : 5'd0,
+          retire_reg_write ? retire_rd_data  : 32'd0,
+          retire_mem_write,
+          retire_mem_write ? retire_mem_addr : 32'd0,
+          retire_mem_write ? retire_mem_data : 32'd0,
+          retire_illegal);
+        // Finished: the instruction jumps to itself, or the limit is reached
+        done = (retire_next_pc === retire_pc) || (finished >= max_instr);
+      end
+      // A CPU that stopped: actual.txt is too short, and the check fails
+      if (cycle >= 10 * max_instr) done = 1'b1;
       @(negedge clk);
     end
 

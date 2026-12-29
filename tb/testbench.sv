@@ -3,20 +3,21 @@
 // Description :
 //   Self-checking testbench for rv32_top. It reads the same program.hex as the
 //   CPU, works out the correct result of every instruction with a reference
-//   model, and compares it with the CPU in every clock cycle.
+//   model, and compares it with the CPU.
 //
-//   Checkers in every cycle:
-//     1. Fetch      : PC, PC is a multiple of 4, instruction
-//     2. Decode     : illegal, register write, memory read, memory write, jump
-//     3. Operands   : rs1 value, rs2 value, immediate
-//     4. ALU        : result, address or jump target
-//     5. Memory     : address, stored value, loaded value
-//     6. Write-back : register number and value
-//     7. Next PC
-//     8. After the clock edge: all 32 registers, and the stored memory word
+//   The CPU reports every finished instruction on its retire port. The testbench
+//   checks an instruction when retire_valid = 1, so it does not matter how many
+//   cycles an instruction takes.
+//   Checkers for every finished instruction:
+//     1. Which one   : PC, PC is a multiple of 4, instruction, illegal
+//     2. Register    : write enable, register number and value
+//     3. Store       : write enable, address and value
+//     4. Next PC     : every branch and jump
+//     5. After the clock edge: all 32 registers
 //   Checkers outside the program:
-//     9. Reset      : PC and all registers are 0
-//    10. End        : the whole data memory
+//     6. Reset       : PC and all registers are 0
+//     7. End         : the whole data memory
+//     8. Time        : the CPU does not stop, and the program ends
 //   At the end it also reports which instructions the program used. Only used
 //   instructions are tested.
 //
@@ -27,8 +28,9 @@
 `timescale 1ns/1ps
 module testbench;
 
-  localparam MAX_CYCLES   = 5000; // Stop a program that never ends
-  localparam PRINT_CYCLES = 500;  // Print only this many cycles
+  localparam MAX_CYCLES = 20000; // Stop a program that never ends
+  localparam MAX_WAIT   = 100;   // Stop if no instruction finishes for this many cycles
+  localparam MAX_PRINT  = 500;   // Print only this many instructions
 
   // --------------------------------------------------------------------------
   // CPU
@@ -37,14 +39,36 @@ module testbench;
   logic        rst_n;
   logic [31:0] pc;
   logic        illegal;
+  logic        retire_valid;
+  logic [31:0] retire_pc;
+  logic [31:0] retire_instr;
+  logic [31:0] retire_next_pc;
+  logic        retire_illegal;
+  logic        retire_reg_write;
+  logic [4:0]  retire_rd;
+  logic [31:0] retire_rd_data;
+  logic        retire_mem_write;
+  logic [31:0] retire_mem_addr;
+  logic [31:0] retire_mem_data;
 
   rv32_top # (
     .INIT_FILE ( "program.hex" )
   ) dut (
-    .clk     ( clk     ),
-    .rst_n   ( rst_n   ),
-    .pc      ( pc      ),
-    .illegal ( illegal )
+    .clk              ( clk              ),
+    .rst_n            ( rst_n            ),
+    .pc               ( pc               ),
+    .illegal          ( illegal          ),
+    .retire_valid     ( retire_valid     ),
+    .retire_pc        ( retire_pc        ),
+    .retire_instr     ( retire_instr     ),
+    .retire_next_pc   ( retire_next_pc   ),
+    .retire_illegal   ( retire_illegal   ),
+    .retire_reg_write ( retire_reg_write ),
+    .retire_rd        ( retire_rd        ),
+    .retire_rd_data   ( retire_rd_data   ),
+    .retire_mem_write ( retire_mem_write ),
+    .retire_mem_addr  ( retire_mem_addr  ),
+    .retire_mem_data  ( retire_mem_data  )
   );
 
   initial clk = 1'b0;
@@ -70,15 +94,6 @@ module testbench;
   logic [31:0] e_mem_value;     // Only the bytes that are stored
   integer      e_mem_size;      // 1, 2 or 4 bytes
   logic        e_misaligned;
-  logic        e_mem_read;
-  logic        e_uses_rs1;
-  logic        e_uses_rs2;
-  logic        e_uses_imm;
-  logic [31:0] e_rs1;
-  logic [31:0] e_rs2;
-  logic [31:0] e_imm;
-  logic        e_uses_alu;      // 0 for fence and illegal instructions
-  logic [31:0] e_alu;
   logic        e_jump;          // The CPU must jump
   logic [31:0] e_next_pc;
   string       e_name;          // Instruction name, for messages
@@ -124,9 +139,6 @@ module testbench;
       e_mem_size   = 4;
       e_misaligned = 1'b0;
       e_next_pc    = m_pc + 32'd4;
-      e_mem_read   = 1'b0;
-      e_rs1        = a;
-      e_rs2        = b;
 
       casez (w)
         // Register arithmetic
@@ -206,47 +218,18 @@ module testbench;
         e_misaligned = (e_mem_addr % e_mem_size) != 0;
       end
 
-      // What happens inside the CPU: operands, immediate, ALU result and jump
-      e_uses_rs1 = 1'b0;
-      e_uses_rs2 = 1'b0;
-      e_uses_imm = 1'b1;
-      e_uses_alu = 1'b1;
-      e_imm      = imm_i;
-      e_alu      = e_rd_value;
-      e_jump     = 1'b0;
-      case (w[6:0])
-        7'b0110011: begin e_uses_rs1 = 1; e_uses_rs2 = 1; e_uses_imm = 0; end                // Register
-        7'b0010011: begin e_uses_rs1 = 1; end                                                // Immediate
-        7'b0000011: begin e_uses_rs1 = 1; e_alu = a + imm_i; e_mem_read = 1; end             // Load
-        7'b0100011: begin e_uses_rs1 = 1; e_uses_rs2 = 1; e_imm = imm_s; e_alu = a + imm_s; end // Store
-        7'b1100011: begin                                                                    // Branch
-          e_uses_rs1 = 1;
-          e_uses_rs2 = 1;
-          e_imm      = imm_b;
-          e_alu      = m_pc + imm_b;
-          case (w[14:12])
-            3'b000:  e_jump = (a == b);
-            3'b001:  e_jump = (a != b);
-            3'b100:  e_jump = (sa < sb);
-            3'b101:  e_jump = (sa >= sb);
-            3'b110:  e_jump = (a < b);
-            default: e_jump = (a >= b);
-          endcase
-        end
-        7'b1101111: begin e_imm = imm_j; e_alu = m_pc + imm_j; e_jump = 1; end               // jal
-        7'b1100111: begin e_uses_rs1 = 1; e_alu = a + imm_i; e_jump = 1; end                 // jalr
-        7'b0110111,
-        7'b0010111: e_imm = imm_u;                                                           // lui, auipc
-        default:    begin e_uses_imm = 0; e_uses_alu = 0; end                                // fence
-      endcase
-      if (e_illegal) begin
-        e_uses_rs1 = 1'b0;
-        e_uses_rs2 = 1'b0;
-        e_uses_imm = 1'b0;
-        e_uses_alu = 1'b0;
-        e_mem_read = 1'b0;
-        e_jump     = 1'b0;
-      end
+      // Does it jump? For the log and the coverage report
+      e_jump = 1'b0;
+      if (!e_illegal && (w[6:0] == 7'b1101111 || w[6:0] == 7'b1100111)) e_jump = 1'b1;  // jal, jalr
+      if (!e_illegal && w[6:0] == 7'b1100011)                                           // Branches
+        case (w[14:12])
+          3'b000:  e_jump = (a == b);
+          3'b001:  e_jump = (a != b);
+          3'b100:  e_jump = (sa < sb);
+          3'b101:  e_jump = (sa >= sb);
+          3'b110:  e_jump = (a < b);
+          default: e_jump = (a >= b);
+        endcase
     end
   endtask
 
@@ -280,45 +263,32 @@ module testbench;
   endtask
 
   // Checks before the clock edge that finishes the instruction
-  task check_cycle;
+  task check_instruction;
     logic [31:0] mask;
     begin
-      // 1. Fetch
-      check("PC",                    pc,                             m_pc);
-      check("PC lowest 2 bits",      {30'd0, pc[1:0]},               32'd0);
-      check("instruction",           dut.imem_instr,                 e_instr);
+      // 1. Which instruction
+      check("PC",                    retire_pc,                      m_pc);
+      check("PC lowest 2 bits",      {30'd0, retire_pc[1:0]},        32'd0);
+      check("instruction",           retire_instr,                   e_instr);
+      check("illegal",               {31'd0, retire_illegal},        {31'd0, e_illegal});
 
-      // 2. Decode
-      check("illegal",               {31'd0, illegal},               {31'd0, e_illegal});
-      check("register write enable", {31'd0, dut.u_core.reg_write},  {31'd0, e_reg_write});
-      check("memory read enable",    {31'd0, dut.dmem_read},         {31'd0, e_mem_read});
-      check("memory write enable",   {31'd0, dut.dmem_write},        {31'd0, e_mem_write});
-      check("jump decision pc_sel",  {31'd0, dut.u_core.pc_sel},     {31'd0, e_jump});
+      // 2. Register write
+      check("register write enable", {31'd0, retire_reg_write},      {31'd0, e_reg_write});
+      if (e_reg_write) begin
+        check("register number",     {27'd0, retire_rd},             {27'd0, e_rd});
+        check("register value",      retire_rd_data,                 e_rd_value);
+      end
 
-      // 3. Operands
-      if (e_uses_rs1) check("rs1 value", dut.u_core.rs1_data,        e_rs1);
-      if (e_uses_rs2) check("rs2 value", dut.u_core.rs2_data,        e_rs2);
-      if (e_uses_imm) check("immediate", dut.u_core.imm,             e_imm);
-
-      // 4. ALU
-      if (e_uses_alu) check("ALU result", dut.u_core.alu_result,     e_alu);
-
-      // 5. Memory
+      // 3. Store
+      check("memory write enable",   {31'd0, retire_mem_write},      {31'd0, e_mem_write});
       if (e_mem_write) begin
         mask = (e_mem_size == 1) ? 32'h0000_00FF : (e_mem_size == 2) ? 32'h0000_FFFF : 32'hFFFF_FFFF;
-        check("store address",       dut.dmem_addr,                  e_mem_addr);
-        check("store value",         dut.dmem_store_data & mask,     e_mem_value);
-      end
-      if (e_mem_read) check("loaded value", dut.dmem_load_data,      e_rd_value);
-
-      // 6. Write-back
-      if (e_reg_write) begin
-        check("register number",     {27'd0, dut.u_core.rd},         {27'd0, e_rd});
-        check("register value",      dut.u_core.wb_data,             e_rd_value);
+        check("store address",       retire_mem_addr,                e_mem_addr);
+        check("store value",         retire_mem_data & mask,         e_mem_value);
       end
 
-      // 7. Next PC
-      check("next PC",               dut.u_core.pc_next,             e_next_pc);
+      // 4. Next PC: every branch and jump
+      check("next PC",               retire_next_pc,                 e_next_pc);
     end
   endtask
 
@@ -332,18 +302,13 @@ module testbench;
   task check_after_edge;
     integer k;
     begin
-      // 8. All registers, so a write to a wrong register is found at once
+      // 5. All registers, so a write to a wrong register is found at once
       for (k = 0; k < 32; k = k + 1)
         check($sformatf("x%0d after the clock edge", k), dut.u_core.u_regfile.regs[k], m_x[k]);
-      if (e_mem_write) begin
-        k = e_mem_addr[11:2];
-        check($sformatf("memory word at address %0d after the clock edge", 4*k), dut_mem_word(k),
-              {m_mem[4*k+3], m_mem[4*k+2], m_mem[4*k+1], m_mem[4*k]});
-      end
     end
   endtask
 
-  // 10. The whole data memory, so a store to a wrong address is found
+  // 7. The whole data memory, so a store to a wrong address is found
   task check_final_memory;
     integer k;
     begin
@@ -400,7 +365,7 @@ module testbench;
     end
   endtask
 
-  task print_cycle;
+  task print_instruction;
     string text;
     begin
       text = m_asm[e_pc[11:2]];
@@ -481,7 +446,9 @@ module testbench;
   // Test
   // --------------------------------------------------------------------------
   integer i;
-  integer cycle;
+  integer cycle;      // Clock cycles
+  integer finished;   // Finished instructions
+  integer waiting;    // Cycles since the last one
   logic   done;
 
   initial begin
@@ -511,11 +478,13 @@ module testbench;
     checks = 0;
     errors = 0;
     cycle  = 0;
+    finished = 0;
+    waiting  = 0;
     done   = 1'b0;
 
     rst_n = 1'b0;
     @(negedge clk);
-    // 9. Reset
+    // 6. Reset
     check("PC during reset", pc, 32'd0);
     for (i = 0; i < 32; i = i + 1)
       check($sformatf("x%0d during reset", i), dut.u_core.u_regfile.regs[i], 32'd0);
@@ -525,39 +494,51 @@ module testbench;
     $display("cycle  pc        instr     label   assembly                      check expected result");
     while (!done) begin
       #1; // Middle of the cycle: all signals are stable
-      cycle = cycle + 1;
-      model_predict;
+      cycle   = cycle + 1;
+      waiting = waiting + 1;
 
-      if (^e_instr === 1'bx) begin
-        errors = errors + 1;
-        $display("  ERROR: no instruction at address %08x. End the program with 0000006f", m_pc);
-      end
-      else begin
-        check_cycle;
-        count_instruction;
-        if (e_misaligned) begin
+      if (retire_valid === 1'b1) begin
+        finished = finished + 1;
+        waiting  = 0;
+        model_predict;
+
+        if (^e_instr === 1'bx) begin
           errors = errors + 1;
-          $display("  ERROR: the program uses a misaligned address, which the CPU does not support yet");
+          $display("  ERROR: no instruction at address %08x. End the program with 0000006f", m_pc);
         end
-        if (cycle <= PRINT_CYCLES || errors != 0) print_cycle;
-        if (cycle == PRINT_CYCLES) $display("  ... more cycles are checked but not printed");
+        else begin
+          check_instruction;
+          count_instruction;
+          if (e_misaligned) begin
+            errors = errors + 1;
+            $display("  ERROR: the program uses a misaligned address, which the CPU does not support yet");
+          end
+          if (finished <= MAX_PRINT || errors != 0) print_instruction;
+          if (finished == MAX_PRINT) $display("  ... more instructions are checked but not printed");
+        end
+
+        if (e_next_pc == m_pc) done = 1'b1; // Jump to itself: end of the program
+        model_update;
       end
 
-      if (e_next_pc == m_pc) done = 1'b1; // Jump to itself: end of the program
-      if (errors != 0)       done = 1'b1;
+      if (errors != 0) done = 1'b1;
+      if (waiting == MAX_WAIT) begin
+        errors = errors + 1;
+        done   = 1'b1;
+        $display("  ERROR: no instruction finished in the last %0d cycles", MAX_WAIT);
+      end
       if (cycle == MAX_CYCLES && !done) begin
         errors = errors + 1;
         done   = 1'b1;
         $display("  ERROR: the program did not end in %0d cycles", MAX_CYCLES);
       end
 
-      model_update;
       @(negedge clk);
       if (errors == 0) begin
         check_after_edge;
         if (errors != 0) begin
-          $display("  The error above was made by this instruction:");
-          print_cycle;
+          $display("  The error above was found after this instruction:");
+          print_instruction;
           done = 1'b1;
         end
       end
@@ -570,7 +551,7 @@ module testbench;
       for (i = 1; i < 32; i = i + 1)
         if (m_x[i] != 32'd0) $display("x%0d = %0d", i, $signed(m_x[i]));
       print_coverage;
-      $display("TEST PASSED: %0d cycles, %0d checks, 0 errors", cycle, checks);
+      $display("TEST PASSED: %0d instructions in %0d cycles, %0d checks, 0 errors", finished, cycle, checks);
     end
     else
       $display("TEST FAILED: %0d errors, stopped at cycle %0d", errors, cycle);

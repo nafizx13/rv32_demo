@@ -1,6 +1,6 @@
 WARNING: rtl/standard_macros.sv:109: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 VCD info: dumpfile dump.vcd opened for output.
-WARNING: tb/testbench.sv:492: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
+WARNING: tb/testbench.sv:459: $readmemh(program.hex): Not enough words in the file for the requested range [0:1023].
 
 cycle  pc        instr     label   assembly                      check expected result
 -- Seven instructions, one skipped line, and the end
@@ -21,5 +21,5 @@ x5 = 7
 Coverage: 7 of 37 instructions used, plus 0 fence and 0 illegal
   Not used, so not tested: bne   blt   bge   bltu  bgeu  sll   slt   sltu  xor   srl   sra   or    and   slti  sltiu xori  ori   andi  slli  srli  srai  lui   auipc jalr  lb    lh    lbu   lhu   sb    sh   
   beq   taken 1, not taken 0  <-- only one direction tested
-TEST PASSED: 8 cycles, 1426 checks, 0 errors
-tb/testbench.sv:577: $finish called at 90000 (1ps)
+TEST PASSED: 8 instructions in 8 cycles, 1383 checks, 0 errors
+tb/testbench.sv:558: $finish called at 90000 (1ps)
