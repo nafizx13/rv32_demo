@@ -50,6 +50,7 @@ next run replaces them, and git keeps the old versions. Waveforms go to `build/`
     eda_playground/   design.sv for edaplayground.com
     docs/             PDFs: Stage 1 microarchitecture, RV32IM instruction summary
     logs/             Logs of the latest test runs
+    PROJECT_RULES.md  Coding rules and design decisions
 
 ## How the CPU works
 
