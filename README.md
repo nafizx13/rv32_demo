@@ -3,7 +3,7 @@
 A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan is
 to grow it into a small SoC with an AHB-Lite and APB bus.
 
-**Status: Stage 2 is finished, Stage 3 has started.** The CPU is a five-stage pipeline. It
+**Status: Stage 3 is finished.** The CPU is a five-stage pipeline. It
 runs all 37 main RV32I instructions, plus `fence`, the six CSR instructions and the eight
 instructions of the M extension (multiply and divide). ALU results are forwarded, so an
 instruction waits only for a value that is just being loaded, or for a slow memory.
@@ -238,8 +238,8 @@ them. To see slow memories, remove the `//` in front of `` `define RV32_RANDOM_W
 | --- | --- |
 | 1. Single-cycle CPU | **Done** |
 | 2. Five-stage pipeline | **Done.** Forwarding, stalls, flushes, memories with `ready` |
-| 3. Traps and M | **Started.** CSRs, exceptions, interrupts, multiply and divide are done. Next: official tests |
-| 4. SoC | AHB-Lite bus, AHB-to-APB bridge, APB peripherals |
+| 3. Traps and M | **Done.** CSRs, exceptions, interrupts, multiply, divide, official tests |
+| 4. SoC | **Next.** AHB-Lite bus, AHB-to-APB bridge, APB peripherals |
 | 5. Finish | Full verification and FPGA |
 
 ## Documents
@@ -249,6 +249,8 @@ them. To see slow memories, remove the `//` in front of `` `define RV32_RANDOM_W
   `stage1` version, without the retire port
 - [Stage 2 microarchitecture](docs/RV32I%20CPU%20Stage%202%20microarchitecture.pdf): the
   same for the five-stage pipeline
+- [Stage 3 microarchitecture](docs/RV32IM%20CPU%20Stage%203%20microarchitecture.pdf): the
+  CPU as it is now, with traps, interrupts, CSRs, multiply and divide
 - [Why the CPU needs a pipeline](docs/Why%20the%20CPU%20needs%20a%20pipeline.pdf): measured
   clock speed, the longest path, and the bugs a pipeline must avoid.
   [Word version](docs/Why%20the%20CPU%20needs%20a%20pipeline.docx)

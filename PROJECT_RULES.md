@@ -1,7 +1,7 @@
 # RV32IM CPU project
 
 Five-stage RV32IM pipeline in SystemVerilog, written by an RTL engineer who is learning
-CPU design by building one. Stages 1 and 2 are finished. See README.md for the module list,
+CPU design by building one. Stages 1 to 3 are finished. See README.md for the module list,
 commands, limits and roadmap.
 
 ## Commands
@@ -133,11 +133,12 @@ commands, limits and roadmap.
 - In Stage 4 the byte and halfword logic of `rv32_dmem` moves into the core
 - The finished Stage 1 is kept as the git tag `stage1`
 
-## Next: Stage 3, traps and M
+## Stage 3, traps and M: finished
 
 - Build order: 1. official RV32I tests (done), 2. CSRs (done), 3. exceptions and `mret` (done),
   4. interrupts and `wfi` (done), 5. multiply (done),
-  6. divide (done), 7. official tests for M and machine mode (done), Stage 3 document
+  6. divide (done), 7. official tests for M and machine mode (done), Stage 3
+  document (done)
 - Only machine mode
 - CSRs are read and written in execute. The old value replaces the ALU result before EX/MEM,
   so forwarding needs no change. The CSR address is the immediate, and the constant of
