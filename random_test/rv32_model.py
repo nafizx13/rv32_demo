@@ -2,6 +2,7 @@
 
   python3 rv32_model.py gen SEED MAX_CYCLES   writes program.hex and expected.txt
   python3 rv32_model.py check                 compares expected.txt with actual.txt
+  python3 rv32_model.py hazards               prints how often each hazard was tested
 
 The model is written from the RISC-V spec and does not look at the RTL.
 """
@@ -53,31 +54,48 @@ def generate(seed):
 
     The program is a list of blocks. Jumps only land on the first instruction of
     a later block, so every program is guaranteed to finish.
+
+    Half of the source registers are results of the last three instructions, because
+    that is where a pipeline can go wrong: it needs a result before it is stored.
     """
     rnd = random.Random(seed)
-    reg = lambda: rnd.randrange(32)
-    dst = lambda: rnd.randrange(30)          # Never overwrite x30 or x31
+    recent = [1, 2, 3]                       # Last destination registers, newest first
+
+    def reg():                               # Source register
+        if rnd.random() < 0.5:
+            return rnd.choice([recent[0], recent[0], recent[1], recent[2]])
+        return rnd.randrange(32)
+
+    def dst():                               # Destination. Never overwrite x30 or x31
+        rd = recent[0] if rnd.random() < 0.15 else 0 if rnd.random() < 0.05 else rnd.randrange(30)
+        recent.insert(0, rd)
+        del recent[3:]
+        return rd
+
     blocks = [[addi(BASE, 0, 1024)]]
     for i in range(1, 30):                   # Random start values
         blocks.append([enc_u(0x37, i, rnd.getrandbits(20)), addi(i, i, rnd.getrandbits(12))])
 
     size = sum(map(len, blocks))
     while size < NUM_INSTR:
-        kind = rnd.choice(["op", "op", "op", "opi", "opi", "load", "store",
-                           "branch", "jal", "jalr", "upper", "loop", "other"])
+        kind = rnd.choice(["op", "op", "op", "opi", "opi", "load", "load", "load", "store",
+                           "store", "branch", "branch", "jal", "jalr", "upper", "loop", "other",
+                           "pointer", "pointer"])
         skip = rnd.randrange(1, 9)           # Jump this many blocks forward
         far = rnd.randrange(300, 560) if rnd.random() < 0.05 else skip  # Long jump
         if kind == "op":
             f3 = rnd.randrange(8)
             f7 = rnd.choice([0, 0x20]) if f3 in (0, 5) else 0
-            blk = [enc_r(f7, f3, dst(), reg(), reg())]
+            rs1, rs2 = reg(), reg()          # Before dst(), which changes recent
+            blk = [enc_r(f7, f3, dst(), rs1, rs2)]
         elif kind == "opi":
             f3, imm = rnd.randrange(8), rnd.getrandbits(12)
             if f3 == 1:
                 imm &= 31
             if f3 == 5:
                 imm = imm & 31 | rnd.choice([0, 0x400])
-            blk = [enc_i(0x13, f3, dst(), reg(), imm)]
+            rs1 = reg()
+            blk = [enc_i(0x13, f3, dst(), rs1, imm)]
         elif kind in ("load", "store"):
             f3 = rnd.choice([0, 1, 2, 4, 5] if kind == "load" else [0, 1, 2])
             # Mostly near x31, so that loads often read what was stored before
@@ -96,9 +114,23 @@ def generate(seed):
         elif kind == "upper":
             blk = [enc_u(rnd.choice([0x37, 0x17]), dst(), rnd.getrandbits(20))]
         elif kind == "loop":                 # Runs 2 to 5 times, branches backward
+            rs1, rs2 = reg(), reg()
+            rd = dst()
             blk = [addi(TMP, 0, rnd.randrange(2, 6)),
-                   enc_r(0, rnd.randrange(8), dst(), reg(), reg()),
+                   enc_r(0, rnd.randrange(8), rd, rs1, rs2),
                    addi(TMP, TMP, -1), enc_b(1, TMP, 0, -8)]
+        elif kind == "pointer":              # An address that was just calculated or loaded
+            ptr, val, old = rnd.sample(range(1, 30), 3)
+            adr, at = rnd.randrange(64, 1024) & ~3, rnd.randrange(-16, 16) * 4
+            f3 = rnd.choice([0, 1, 2])
+            off = rnd.randrange(-32, 32) & ~((1 << f3) - 1)
+            blk = [enc_i(0x13, 0, ptr, 0, adr)]
+            if rnd.random() < 0.7:           # Store the address and load it back
+                blk += [enc_s(2, BASE, ptr, at), enc_i(0x03, 2, old, BASE, at)]
+                ptr = old                    # Another register: its old value is a wrong address
+            blk += [enc_i(0x03, f3, val, ptr, off) if rnd.random() < 0.5
+                    else enc_s(f3, ptr, reg(), off)]
+            recent[:] = [val, ptr, recent[0]]
         else:                                # fence, or an illegal instruction
             blk = [rnd.choice([0x0000000F, 0x0000100F, 0x00000073, 0x00100073,
                                0x02208133, 0x00000000, 0xFFFFFFFF, 0x00003003, 0x00002063])]
@@ -196,6 +228,58 @@ def run(prog, max_cycles):
     return trace, state
 
 
+# ---------------------------------------------------------------- hazards
+HAZARDS = ["result used 1 instruction later", "result used 2 instructions later",
+           "result used 3 instructions later", "load, used at once by the ALU",
+           "load, used at once by a branch", "load, used at once as store value",
+           "load, used at once as address", "written twice, then read (newest wins)",
+           "x0 written, then read (must be 0)", "return address used at once",
+           "taken branch or jump"]
+
+def count_hazards(trace):
+    """Count the cases in which a pipeline needs a result before it is stored.
+
+    Only cases that can show a bug count: the old value of the register must be
+    different from the result.
+    """
+    count, x = [0] * len(HAZARDS), [0] * 32
+    last = []                                # (rd, opcode, value, value is new), newest first
+    for n, line in enumerate(trace):
+        f = line.split()
+        w, op = int(f[1], 16), int(f[1], 16) & 127
+        rs1 = w >> 15 & 31 if op in (0x33, 0x13, 0x03, 0x23, 0x63, 0x67) else None
+        rs2 = w >> 20 & 31 if op in (0x33, 0x23, 0x63) else None
+        for is_rs2, reg in enumerate((rs1, rs2)):
+            ahead = [k for k, old in enumerate(last) if old[0] == reg]
+            if reg is None or f[8] == "1" or not ahead:
+                continue
+            if reg == 0:
+                count[8] += any(last[k][2] != 0 for k in ahead)
+                continue
+            if not last[ahead[0]][3]:
+                continue
+            count[ahead[0]] += 1
+            count[7] += len(ahead) > 1 and last[ahead[0]][2] != last[ahead[1]][2]
+            if ahead[0] == 0 and last[0][1] == 0x03:
+                count[4 if op == 0x63 else 6 if op in (0x03, 0x23) and not is_rs2
+                      else 5 if op == 0x23 else 3] += 1
+            count[9] += ahead[0] == 0 and last[0][1] in (0x6F, 0x67)
+        if n + 1 < len(trace):
+            count[10] += int(trace[n + 1].split()[0], 16) != int(f[0], 16) + 4
+        rd, value = int(f[3]) if f[2] == "1" else None, int(f[4], 16)
+        last.insert(0, (rd, op, value, rd is not None and x[rd] != value))
+        del last[3:]
+        if rd:
+            x[rd] = value
+    return count
+
+def print_hazards():
+    rows = [list(map(int, l.split())) for l in open("hazards.txt")]
+    print("How often each pipeline hazard was tested:")
+    for name, n in zip(HAZARDS, map(sum, zip(*rows))):
+        print("  %-40s %6d%s" % (name, n, "" if n else "  <-- not tested"))
+
+
 # ---------------------------------------------------------------- checker
 FIELDS = ["pc", "instr", "reg_write", "rd", "wb_data", "mem_write", "mem_addr", "store_data", "illegal"]
 
@@ -222,6 +306,9 @@ if __name__ == "__main__":
         trace, state = run(program, int(sys.argv[3]))
         open("program.hex", "w").write("\n".join("%08x" % i for i in program) + "\n")
         open("expected.txt", "w").write("\n".join(trace + state) + "\n")
+        open("hazards.txt", "a").write(" ".join(map(str, count_hazards(trace))) + "\n")
         print(len(trace))
+    elif sys.argv[1] == "hazards":
+        print_hazards()
     else:
         sys.exit(check())

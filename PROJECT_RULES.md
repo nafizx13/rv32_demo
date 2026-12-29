@@ -85,7 +85,8 @@ commands, limits and roadmap.
 - `random_test/rv32_model.py` is a second model. Both are written from the RISC-V spec.
   Never copy logic from the RTL into a model, and never change a model only to make a
   test pass
-- A pass covers only the instructions the program uses. Check the coverage report
+- A pass covers only the instructions the program uses. Check the coverage report, and for
+  pipeline hazards the table at the end of `logs/random.log`
 - After changing a test, plant a bug in a copy of the RTL and make sure the test fails
 - The testbenches check the `retire_` outputs of `rv32_top` when `retire_valid` = 1. The
   port exists only with `RV32_RETIRE_PORT` defined, and the CPU must never use it. Inside
@@ -100,8 +101,8 @@ commands, limits and roadmap.
   bypass (today a read in the same cycle as a write returns the old value)
 - Memories change to one-cycle synchronous reads with a `ready` signal, so AHB-Lite is
   only a wrapper in Stage 4
-- Build order: 1. retire port and testbenches (done), 2. more hazards in the random test,
-  3. pipeline with stalls only, 4. register file bypass, 5. forwarding, 6. memory `ready`
+- Build order: 1. retire port and testbenches (done), 2. more hazards in the random test
+  (done), 3. pipeline with stalls only, 4. register file bypass, 5. forwarding, 6. memory `ready`
 - Jumps are decided in execute, so a taken jump costs 2 cycles
 - In Stage 4 the byte and halfword logic of `rv32_dmem` moves into the core
 - Keep Stage 1 working, for example with a git tag, before starting

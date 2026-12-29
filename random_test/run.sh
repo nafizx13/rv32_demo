@@ -11,6 +11,7 @@ mkdir -p "$ROOT/build/random" && cd "$ROOT/build/random" || exit 1
   $(cat files.f) ../random_test/rv32_top_tb.sv) || exit 1
 
 TOTAL=0
+rm -f hazards.txt
 for SEED in $(seq "$FIRST" "$LAST"); do
   N=$(python3 -B "$MODEL" gen "$SEED" "$MAX") || exit 1
   rm -f actual.txt
@@ -22,4 +23,5 @@ for SEED in $(seq "$FIRST" "$LAST"); do
   echo "seed $SEED: $N instructions, ok"
   TOTAL=$((TOTAL + N))
 done
+python3 -B "$MODEL" hazards
 echo "PASS: seeds $FIRST to $LAST, $TOTAL instructions, no differences"

@@ -88,8 +88,11 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 
 - `full_test.hex`: 362 instructions in 362 cycles, 15,763 checks, 0 errors. Uses all 37
   instructions
-- Random test: 1,000 programs, 403,215 instructions, no differences
+- Random test: 1,000 programs, 406,241 instructions, no differences. The programs often use a
+  result directly after it was calculated or loaded, because that is where a pipeline can
+  go wrong. `logs/random.log` counts these cases
 - `full_test.hex` and the random test each found all 29 bugs that were planted on purpose
+- The random test also found all 7 imitated pipeline bugs. `full_test.hex` found 5 of them
 - Synthesis for Xilinx 7-series with Yosys: 1,637 LUTs and 1,024 flops for
   `rv32_core`, no latches
 
