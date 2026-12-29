@@ -99,6 +99,10 @@ module rv32_top_tb;
         // Finished: the instruction jumps to itself, or the limit is reached
         done = (retire_next_pc === retire_pc) || (finished >= max_instr);
       end
+      // An empty write-back stage must not report anything. This extra line makes
+      // the check fail
+      else if ({retire_valid, illegal, retire_reg_write, retire_mem_write} !== 4'b0000)
+        $fdisplay(file, "output without an instruction in cycle %0d", cycle);
       // A CPU that stopped: actual.txt is too short, and the check fails
       if (cycle >= 10 * max_instr) done = 1'b1;
       @(negedge clk);

@@ -16,7 +16,7 @@ module rv32_top # (
 )(
   input  logic        clk,              // Clock
   input  logic        rst_n,            // Active-low asynchronous reset
-  output logic [31:0] pc,               // Address of the current instruction
+  output logic [31:0] pc,               // Address of the instruction in fetch
 `ifdef RV32_RETIRE_PORT
   output logic        retire_valid,     // An instruction finishes in this cycle
   output logic [31:0] retire_pc,        // Its address
@@ -30,9 +30,10 @@ module rv32_top # (
   output logic [31:0] retire_mem_addr,  // Store address
   output logic [31:0] retire_mem_data,  // Value of rs2, to be stored
 `endif
-  output logic        illegal           // Current instruction is not valid
+  output logic        illegal           // The instruction in write-back is not valid
 );
 
+  logic        imem_en;
   logic [31:0] imem_instr;
   logic        dmem_read;
   logic        dmem_write;
@@ -46,6 +47,7 @@ module rv32_top # (
   ) u_core (
     .clk              ( clk                    ),
     .rst_n            ( rst_n                  ),
+    .imem_en          ( imem_en                ),
     .imem_addr        ( pc[31:0]               ),
     .imem_instr       ( imem_instr[31:0]       ),
     .dmem_read        ( dmem_read              ),
@@ -74,6 +76,8 @@ module rv32_top # (
     .WORD_ADDR_WIDTH ( IMEM_WORD_ADDR_WIDTH ),
     .INIT_FILE       ( INIT_FILE            )
   ) u_imem (
+    .clk   ( clk              ),
+    .en    ( imem_en          ),
     .addr  ( pc[31:0]         ),
     .instr ( imem_instr[31:0] )
   );
@@ -82,6 +86,7 @@ module rv32_top # (
     .WORD_ADDR_WIDTH ( DMEM_WORD_ADDR_WIDTH )
   ) u_dmem (
     .clk        ( clk                   ),
+    .rst_n      ( rst_n                 ),
     .mem_read   ( dmem_read             ),
     .mem_write  ( dmem_write            ),
     .funct3     ( dmem_funct3[2:0]      ),

@@ -7,5 +7,11 @@ rv32_instruction_decoder.sv
 rv32_branch_unit.sv
 rv32_imem.sv
 rv32_dmem.sv
+rv32_if_id_reg.sv
+rv32_id_ex_reg.sv
+rv32_ex_mem_reg.sv
+rv32_mem_wb_reg.sv
+rv32_hazard_unit.sv
+rv32_retire_pipe.sv
 rv32_core.sv
 rv32_top.sv

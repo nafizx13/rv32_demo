@@ -1,6 +1,6 @@
 # RV32I CPU project
 
-Single-cycle RV32I CPU in SystemVerilog, written by an RTL engineer who is learning
+Five-stage RV32I pipeline in SystemVerilog, written by an RTL engineer who is learning
 CPU design by building one. Stage 1 is finished. See README.md for the module list,
 commands, limits and roadmap.
 
@@ -67,7 +67,13 @@ commands, limits and roadmap.
 
 - The ALU calculates every jump target (PC + imm or rs1 + imm). `rv32_branch_unit` does
   the comparison. There is no separate target adder
-- Next PC = `pc_sel ? {alu_result[31:1], 1'b0} : PC + 4`
+- Next PC = `ex_pc_sel ? {ex_alu_result[31:1], 1'b0} : PC + 4`
+- Signals start with their pipeline stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`
+- Memory reads take one clock cycle. The memories hold their own output, so the instruction
+  is not in IF/ID, and the loaded value is not in MEM/WB
+- A bubble sets reg_write, mem_read, mem_write, branch, jump and illegal to 0. The other
+  signals of a bubble are not used
+- A flush is more important than a stall
 - `alu_op` = `{instr[30], funct3}`. `instr[30]` is used only for register arithmetic and
   right shifts, because in `addi` it is part of the constant
 - Decoder: one 13-bit control table, then a separate check for legal instructions. An
@@ -102,7 +108,7 @@ commands, limits and roadmap.
 - Memories change to one-cycle synchronous reads with a `ready` signal, so AHB-Lite is
   only a wrapper in Stage 4
 - Build order: 1. retire port and testbenches (done), 2. more hazards in the random test
-  (done), 3. pipeline with stalls only, 4. register file bypass, 5. forwarding, 6. memory `ready`
+  (done), 3. pipeline with stalls only (done), 4. register file bypass, 5. forwarding, 6. memory `ready`
 - Jumps are decided in execute, so a taken jump costs 2 cycles
 - In Stage 4 the byte and halfword logic of `rv32_dmem` moves into the core
 - Keep Stage 1 working, for example with a git tag, before starting

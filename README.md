@@ -3,9 +3,10 @@
 A 32-bit RISC-V CPU in SystemVerilog, built step by step for learning. The plan is
 to grow it into a small SoC with an AHB-Lite and APB bus.
 
-**Status: Stage 1 is finished.** The single-cycle CPU runs all 37 main RV32I
-instructions, plus `fence`. Stage 2, the five-stage pipeline, has started. For the
-finished Stage 1 alone, use `git checkout stage1`.
+**Status: Stage 2 is in progress.** The CPU is now a five-stage pipeline. It runs all 37
+main RV32I instructions, plus `fence`. It still waits for every register that is not
+written yet; the bypass and forwarding come next. For the finished single-cycle CPU, use
+`git checkout stage1`.
 
 ## Start
 
@@ -55,12 +56,18 @@ next run replaces them, and git keeps the old versions. Waveforms go to `build/`
 
 ## How the CPU works
 
-Every instruction does all of this in one clock cycle:
+Up to five instructions are in progress at once, one in each stage:
 
-    PC -> rv32_imem -> rv32_instruction_decoder -> control signals
-                    -> rv32_regfile (rs1, rs2) -> rv32_branch_unit -> next PC
-                    -> rv32_imm_gen (constant)
-                          -> rv32_alu -> rv32_dmem -> write-back mux -> rd
+    Fetch      PC -> rv32_imem
+    Decode     rv32_instruction_decoder, rv32_regfile (read), rv32_imm_gen, rv32_hazard_unit
+    Execute    rv32_alu, rv32_branch_unit -> jump
+    Memory     rv32_dmem
+    Write-back write-back mux -> rv32_regfile (write)
+
+- **Stall:** an instruction waits in decode until its registers are written.
+- **Flush:** a jump is decided in execute. The two instructions after a taken jump are
+  thrown away.
+- In the code, a signal name starts with its stage: `if_`, `id_`, `ex_`, `mem_`, `wb_`.
 
 | Module | Job |
 | --- | --- |
@@ -71,9 +78,13 @@ Every instruction does all of this in one clock cycle:
 | `rv32_imm_gen` | Builds the 32-bit constant from the instruction |
 | `rv32_instruction_decoder` | Sets every control signal |
 | `rv32_branch_unit` | Decides whether to jump |
-| `rv32_imem` | Program memory, 4 KB |
-| `rv32_dmem` | Data memory, 4 KB: bytes, halfwords and words |
-| `rv32_core` | PC, muxes and wires: the CPU without its memories |
+| `rv32_hazard_unit` | Decides when to wait and which instructions to throw away |
+| `rv32_if_id_reg`, `rv32_id_ex_reg` | Pipeline registers after fetch and after decode |
+| `rv32_ex_mem_reg`, `rv32_mem_wb_reg` | Pipeline registers after execute and after memory |
+| `rv32_retire_pipe` | Reports finished instructions, only for simulation |
+| `rv32_imem` | Program memory, 4 KB. A read takes one clock cycle |
+| `rv32_dmem` | Data memory, 4 KB: bytes, halfwords and words. A read takes one clock cycle |
+| `rv32_core` | The pipeline: the CPU without its memories |
 | `rv32_top` | The core and the two memories |
 
 The `retire_` outputs of `rv32_top` report every finished instruction: its address, the
@@ -86,16 +97,19 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 
 ## Test results
 
-- `full_test.hex`: 362 instructions in 362 cycles, 15,763 checks, 0 errors. Uses all 37
+- `full_test.hex`: 362 instructions in 742 cycles, 29,805 checks, 0 errors. Uses all 37
   instructions
 - Random test: 1,000 programs, 406,241 instructions, no differences. The programs often use a
   result directly after it was calculated or loaded, because that is where a pipeline can
   go wrong. `logs/random.log` counts these cases
-- `full_test.hex` and the random test each found all 29 bugs that were planted on purpose
-- The random test also found all 7 imitated pipeline bugs. `full_test.hex` found 5 of them
-- Synthesis for Xilinx 7-series with Yosys: 1,637 LUTs and 1,024 flops for
-  `rv32_core`, no latches
-- Speed: 27.6 MHz on a Lattice ECP5 FPGA, with both memories (place and route with nextpnr)
+- 26 pipeline bugs were planted on purpose. The random test found all of them,
+  `full_test.hex` found 25
+- In 102 random programs, the number of cycles was exactly as calculated, so the pipeline
+  never waits longer than necessary
+- Speed: 67.5 MHz on a Lattice ECP5 FPGA with both memories (place and route with
+  nextpnr). The single-cycle CPU reached 27.6 MHz
+- Size: 4,708 LUTs and 1,487 flops, no latches. The program memory uses block RAM. The data
+  memory still uses LUT RAM
 
 Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware.
 
@@ -105,7 +119,7 @@ Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware
 - `ecall`, `ebreak`, CSR and M instructions are illegal until Stage 3
 - An illegal instruction changes nothing, sets `illegal` = 1, and the CPU goes on
 - Addresses above 4 KB wrap around
-- Memory reads take no clock cycle. Real block RAM needs one, so this changes in Stage 2
+- Without forwarding, an instruction waits up to 3 cycles for a register
 
 ## Write your own program
 

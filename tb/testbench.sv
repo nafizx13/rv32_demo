@@ -14,6 +14,7 @@
 //     3. Store       : write enable, address and value
 //     4. Next PC     : every branch and jump
 //     5. After the clock edge: all 32 registers
+//   In a cycle without a finished instruction: the CPU reports nothing
 //   Checkers outside the program:
 //     6. Reset       : PC and all registers are 0
 //     7. End         : the whole data memory
@@ -271,6 +272,7 @@ module testbench;
       check("PC lowest 2 bits",      {30'd0, retire_pc[1:0]},        32'd0);
       check("instruction",           retire_instr,                   e_instr);
       check("illegal",               {31'd0, retire_illegal},        {31'd0, e_illegal});
+      check("illegal output",        {31'd0, illegal},               {31'd0, e_illegal});
 
       // 2. Register write
       check("register write enable", {31'd0, retire_reg_write},      {31'd0, e_reg_write});
@@ -289,6 +291,16 @@ module testbench;
 
       // 4. Next PC: every branch and jump
       check("next PC",               retire_next_pc,                 e_next_pc);
+    end
+  endtask
+
+  // No instruction finishes in this cycle, so the CPU must not report anything
+  task check_empty;
+    begin
+      check("retire_valid without an instruction", {31'd0, retire_valid},     32'd0);
+      check("illegal without an instruction",      {31'd0, illegal},          32'd0);
+      check("register write without instruction",  {31'd0, retire_reg_write}, 32'd0);
+      check("store without an instruction",        {31'd0, retire_mem_write}, 32'd0);
     end
   endtask
 
@@ -520,6 +532,7 @@ module testbench;
         if (e_next_pc == m_pc) done = 1'b1; // Jump to itself: end of the program
         model_update;
       end
+      else check_empty;
 
       if (errors != 0) done = 1'b1;
       if (waiting == MAX_WAIT) begin

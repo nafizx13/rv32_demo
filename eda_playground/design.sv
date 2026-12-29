@@ -1,4 +1,4 @@
-// Single-cycle RV32I CPU. Order matters: rv32_pkg first, rv32_top last.
+// Five-stage RV32I pipeline. Order matters: rv32_pkg first, rv32_top last.
 `timescale 1ns/1ps
 
 // The testbench needs the retire port
@@ -13,5 +13,11 @@
 `include "rv32_branch_unit.sv"
 `include "rv32_imem.sv"
 `include "rv32_dmem.sv"
+`include "rv32_if_id_reg.sv"
+`include "rv32_id_ex_reg.sv"
+`include "rv32_ex_mem_reg.sv"
+`include "rv32_mem_wb_reg.sv"
+`include "rv32_hazard_unit.sv"
+`include "rv32_retire_pipe.sv"
 `include "rv32_core.sv"
 `include "rv32_top.sv"

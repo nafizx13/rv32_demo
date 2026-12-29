@@ -1,0 +1,86 @@
+//------------------------------------------------------------------------------
+// Block       : rv32_id_ex_reg
+// Type        : Sequential
+// Instantiates: dff
+// Description :
+//   Pipeline register between decode and execute.
+//   bubble = 1 puts an empty instruction into execute. It moves through the
+//   pipeline like any other instruction, but changes nothing.
+//------------------------------------------------------------------------------
+module rv32_id_ex_reg (
+  input  logic        clk,          // Clock
+  input  logic        rst_n,        // Active-low asynchronous reset
+  input  logic        bubble,       // 1: put an empty instruction into execute
+  input  logic        id_reg_write, // Write rd
+  input  logic        id_mem_read,  // Load
+  input  logic        id_mem_write, // Store
+  input  logic        id_branch,    // Jump only if the condition is true
+  input  logic        id_jump,      // Always jump
+  input  logic        id_illegal,   // Not a valid instruction
+  input  logic [1:0]  id_alu_a_sel, // ALU input A, A_* in rv32_pkg
+  input  logic        id_alu_b_sel, // ALU input B, B_*
+  input  logic [3:0]  id_alu_op,    // ALU operation, ALU_*
+  input  logic [1:0]  id_wb_sel,    // Value written to rd, WB_*
+  input  logic [2:0]  id_funct3,    // Branch type, or load and store size
+  input  logic [4:0]  id_rd,        // Destination register
+  input  logic [31:0] id_pc,        // Address of the instruction
+  input  logic [31:0] id_pc_plus4,  // Address after it
+  input  logic [31:0] id_rs1_data,  // Value of rs1
+  input  logic [31:0] id_rs2_data,  // Value of rs2
+  input  logic [31:0] id_imm,       // Constant
+  output logic        ex_reg_write, // Write rd
+  output logic        ex_mem_read,  // Load
+  output logic        ex_mem_write, // Store
+  output logic        ex_branch,    // Jump only if the condition is true
+  output logic        ex_jump,      // Always jump
+  output logic        ex_illegal,   // Not a valid instruction
+  output logic [1:0]  ex_alu_a_sel, // ALU input A, A_* in rv32_pkg
+  output logic        ex_alu_b_sel, // ALU input B, B_*
+  output logic [3:0]  ex_alu_op,    // ALU operation, ALU_*
+  output logic [1:0]  ex_wb_sel,    // Value written to rd, WB_*
+  output logic [2:0]  ex_funct3,    // Branch type, or load and store size
+  output logic [4:0]  ex_rd,        // Destination register
+  output logic [31:0] ex_pc,        // Address of the instruction
+  output logic [31:0] ex_pc_plus4,  // Address after it
+  output logic [31:0] ex_rs1_data,  // Value of rs1
+  output logic [31:0] ex_rs2_data,  // Value of rs2
+  output logic [31:0] ex_imm        // Constant
+);
+
+  // Logic 1: Signals that can change something
+  // A bubble sets them to 0, so the instruction cannot write a register or memory,
+  // cannot jump, and is not reported as illegal.
+  dff # (
+    .FLOP_WIDTH  ( 6 ),
+    .RESET_VALUE ( 6'd0 )
+  ) u_control (
+    .clk   ( clk   ),
+    .rst_n ( rst_n ),
+    .en    ( 1'b1  ),
+    .d     ( {id_reg_write & ~bubble, id_mem_read & ~bubble,
+              id_mem_write & ~bubble, id_branch & ~bubble, id_jump & ~bubble,
+              id_illegal & ~bubble} ),
+    .q     ( {ex_reg_write, ex_mem_read, ex_mem_write, ex_branch, ex_jump,
+              ex_illegal} )
+  );
+
+  // Logic 2: Everything else
+  // In a bubble these values are not used, so they need no special case.
+  dff # (
+    .FLOP_WIDTH  ( 177 ),
+    .RESET_VALUE ( 177'd0 )
+  ) u_data (
+    .clk   ( clk   ),
+    .rst_n ( rst_n ),
+    .en    ( 1'b1  ),
+    .d     ( {id_alu_a_sel[1:0], id_alu_b_sel, id_alu_op[3:0],
+              id_wb_sel[1:0], id_funct3[2:0], id_rd[4:0], id_pc[31:0],
+              id_pc_plus4[31:0], id_rs1_data[31:0], id_rs2_data[31:0],
+              id_imm[31:0]} ),
+    .q     ( {ex_alu_a_sel[1:0], ex_alu_b_sel, ex_alu_op[3:0],
+              ex_wb_sel[1:0], ex_funct3[2:0], ex_rd[4:0], ex_pc[31:0],
+              ex_pc_plus4[31:0], ex_rs1_data[31:0], ex_rs2_data[31:0],
+              ex_imm[31:0]} )
+  );
+
+endmodule
