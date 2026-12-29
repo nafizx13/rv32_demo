@@ -45,8 +45,9 @@ commands, limits and roadmap.
 - Parameters are UPPERCASE and have default values. Flops have `FLOP_WIDTH` and
   `RESET_VALUE`
 - Instances start with `u_`, generate blocks with `gen_`
-- Use `?:` instead of if-else. The only `if` is the reset inside a flop macro. No
-  nested `?:`; split it into wires
+- Use `?:` instead of if-else. The only `if`s are the reset inside a flop macro and the
+  write enable inside the `ram` macro, which needs it to become block RAM. No nested `?:`;
+  split it into wires
 - Write bit widths on both sides of every assignment
 - `casez` always has a `default` that drives `'bx`
 - FSM: states as `localparam`, state register as an instantiated `dff`, outputs with

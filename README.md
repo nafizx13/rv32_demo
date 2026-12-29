@@ -106,10 +106,9 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   `full_test.hex` found 25
 - In 102 random programs, the number of cycles was exactly as calculated, so the pipeline
   never waits longer than necessary
-- Speed: 67.5 MHz on a Lattice ECP5 FPGA with both memories (place and route with
+- Speed: 65.6 MHz on a Lattice ECP5 FPGA with both memories (place and route with
   nextpnr). The single-cycle CPU reached 27.6 MHz
-- Size: 4,708 LUTs and 1,487 flops, no latches. The program memory uses block RAM. The data
-  memory still uses LUT RAM
+- Size: 2,935 LUTs, 1,455 flops and 6 block RAMs for both memories. No latches
 
 Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware.
 

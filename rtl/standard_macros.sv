@@ -141,9 +141,11 @@ module ram # (
 
   logic [DATA_WIDTH-1:0] mem [0:(2**ADDR_WIDTH)-1];
 
+  // An if without else, not ?:, so that the FPGA tool can use block RAM. With ?: the
+  // old word would be read and written back in the same cycle, which block RAM can't.
   always @(posedge clk) begin
-    mem[addr[ADDR_WIDTH-1:0]] <= we ? d[DATA_WIDTH-1:0] : mem[addr[ADDR_WIDTH-1:0]];
-    q[DATA_WIDTH-1:0]         <= mem[addr[ADDR_WIDTH-1:0]];
+    if (we) mem[addr[ADDR_WIDTH-1:0]] <= d[DATA_WIDTH-1:0];
+    q[DATA_WIDTH-1:0] <= mem[addr[ADDR_WIDTH-1:0]];
   end
 
 endmodule
