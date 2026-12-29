@@ -18,7 +18,6 @@ Icarus may not accept all of the SystemVerilog used here.
 Then, in this folder:
 
     make all        # lint and every test, about 10 seconds
-    claude          # start Claude Code; it reads CLAUDE.md by itself
 
 `make all` must end with `ALL PASSED`.
 
@@ -37,8 +36,8 @@ Then, in this folder:
 | `make clean` | Deletes `build/`, keeps `logs/` |
 
 Every test keeps its log in `logs/`: start with `logs/summary.log`, then open for example
-`logs/full_test.log`, which shows the assembly line and the result of each cycle. The next run replaces them, and git keeps the old
-versions. Waveforms go to `build/`.
+`logs/full_test.log`, which shows the assembly line and the result of each cycle. The
+next run replaces them, and git keeps the old versions. Waveforms go to `build/`.
 
 ## Files
 
@@ -51,7 +50,6 @@ versions. Waveforms go to `build/`.
     eda_playground/   design.sv for edaplayground.com
     docs/             PDFs: Stage 1 microarchitecture, RV32IM instruction summary
     logs/             Logs of the latest test runs
-    CLAUDE.md         Project rules and design decisions for Claude Code
 
 ## How the CPU works
 
@@ -121,10 +119,9 @@ newest Icarus Verilog with `-g2012`.
 | 4. SoC | AHB-Lite bus, AHB-to-APB bridge, APB peripherals |
 | 5. Finish | Full verification and FPGA |
 
-## Other documents (private links)
+## Documents
 
-- [RV32IM core specification](https://claude.ai/artifact/29wZkA7gHzgR4ypQosNgoT).
-  Section 2.7 is out of date: x1 to x31 are now reset to 0
-- [RV32IM instruction summary](https://claude.ai/artifact/H1jx8MFcS96kMKXHt6YTyP)
-- [Block diagram](https://claude.ai/artifact/6EZdBhXAyF75x5YVS4MAZ4). It still shows
-  the last blocks as "to build"
+- [Stage 1 microarchitecture](docs/RV32I%20CPU%20Stage%201%20microarchitecture.pdf):
+  block diagrams, signals, waveforms and registers of every module
+- [RV32IM instruction summary](docs/RV32IM%20instruction%20summary.pdf): the encoding
+  and operation of every instruction
