@@ -4,6 +4,10 @@
 // The testbench needs the retire port
 `define RV32_RETIRE_PORT
 
+// The waveform contains only the signals listed in signals.sv. Remove this line to
+// record every signal
+`define RV32_SHORT_WAVES
+
 `include "rv32_pkg.sv"
 `include "standard_macros.sv"
 `include "rv32_regfile.sv"

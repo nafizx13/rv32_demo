@@ -49,7 +49,7 @@ next run replaces them, and git keeps the old versions. Waveforms go to `build/`
     programs/         Test programs: .s is the source, .hex is generated from it
     random_test/      Random program generator and Python model of RV32I
     tools/make_hex.py Assembly to commented hex
-    eda_playground/   design.sv for edaplayground.com
+    eda_playground/   design.sv and the waveform signals for edaplayground.com
     docs/             Documents, see the list at the end
     logs/             Logs of the latest test runs
     PROJECT_RULES.md  Coding rules and design decisions
@@ -133,8 +133,11 @@ coverage report shows which instructions the program did not use.
 ## EDA Playground
 
 Paste `eda_playground/design.sv` and `tb/testbench.sv` into the two panes. Then add
-all the `.sv` files from `rtl/`, and one program renamed to `program.hex`. Choose the
-newest Icarus Verilog with `-g2012`.
+`eda_playground/signals.sv`, all the `.sv` files from `rtl/`, and one program renamed to
+`program.hex`. Choose the newest Icarus Verilog with `-g2012`.
+
+The waveform contains only the signals listed in `signals.sv`. Edit that file to change
+them.
 
 ## Roadmap
 

@@ -465,7 +465,11 @@ module testbench;
 
   initial begin
     $dumpfile("dump.vcd");
+`ifdef RV32_SHORT_WAVES
+    `include "signals.sv"
+`else
     $dumpvars(0, testbench);
+`endif
 
     // Load the model, and start both data memories at 0 so they can be compared
     $readmemh("program.hex", m_prog);
