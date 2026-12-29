@@ -80,13 +80,18 @@ module rv32_core
 
   assign if_pc_plus4[31:0] = if_pc[31:0] + 32'd4;
 
+  logic [1:0][31:0] pc_mux_in;
+
+  assign pc_mux_in[0][31:0] = if_pc_plus4[31:0];           // Next instruction
+  assign pc_mux_in[1][31:0] = {ex_alu_result[31:1], 1'b0}; // Jump target
+
   mux # (
     .DATA_WIDTH ( 32 ),
     .SEL_WIDTH  ( 1  )
   ) u_pc_mux (
-    .in  ( {{ex_alu_result[31:1], 1'b0}, if_pc_plus4[31:0]} ),
-    .sel ( ex_pc_sel                                        ),
-    .out ( if_pc_next[31:0]                                 )
+    .in  ( pc_mux_in        ),
+    .sel ( ex_pc_sel        ),
+    .out ( if_pc_next[31:0] )
   );
 
   assign imem_en         = fetch_en;
@@ -279,28 +284,35 @@ module rv32_core
   );
 
   // Logic 7: Execute, the ALU
-  // Two muxes choose the ALU inputs. In a mux, the last item in { } is input 0.
-  //   ex_alu_a_sel: 0 = rs1, 1 = PC, 2 = zero, 3 = not used
-  //   ex_alu_b_sel: 0 = rs2, 1 = immediate
-  logic [31:0] ex_alu_a;
-  logic [31:0] ex_alu_b;
+  // Two muxes choose the ALU inputs.
+  logic [3:0][31:0] alu_a_mux_in;
+  logic [1:0][31:0] alu_b_mux_in;
+  logic [31:0]      ex_alu_a;
+  logic [31:0]      ex_alu_b;
+
+  assign alu_a_mux_in[0][31:0] = ex_rs1_data[31:0]; // A_RS1
+  assign alu_a_mux_in[1][31:0] = ex_pc[31:0];       // A_PC
+  assign alu_a_mux_in[2][31:0] = 32'd0;             // A_ZERO
+  assign alu_a_mux_in[3][31:0] = 32'd0;             // Not used
+  assign alu_b_mux_in[0][31:0] = ex_rs2_data[31:0]; // B_RS2
+  assign alu_b_mux_in[1][31:0] = ex_imm[31:0];      // B_IMM
 
   mux # (
     .DATA_WIDTH ( 32 ),
     .SEL_WIDTH  ( 2  )
   ) u_alu_a_mux (
-    .in  ( {32'd0, 32'd0, ex_pc[31:0], ex_rs1_data[31:0]} ),
-    .sel ( ex_alu_a_sel[1:0]                              ),
-    .out ( ex_alu_a[31:0]                                 )
+    .in  ( alu_a_mux_in      ),
+    .sel ( ex_alu_a_sel[1:0] ),
+    .out ( ex_alu_a[31:0]    )
   );
 
   mux # (
     .DATA_WIDTH ( 32 ),
     .SEL_WIDTH  ( 1  )
   ) u_alu_b_mux (
-    .in  ( {ex_imm[31:0], ex_rs2_data[31:0]} ),
-    .sel ( ex_alu_b_sel                      ),
-    .out ( ex_alu_b[31:0]                    )
+    .in  ( alu_b_mux_in   ),
+    .sel ( ex_alu_b_sel   ),
+    .out ( ex_alu_b[31:0] )
   );
 
   rv32_alu # (
@@ -380,14 +392,20 @@ module rv32_core
 
   // Logic 11: Write-back
   // Chooses the value written to rd.
-  //   wb_wb_sel: 0 = ALU result, 1 = loaded value, 2 = PC + 4, 3 = not used
+  logic [3:0][31:0] wb_mux_in;
+
+  assign wb_mux_in[0][31:0] = wb_alu_result[31:0];  // WB_ALU
+  assign wb_mux_in[1][31:0] = dmem_load_data[31:0]; // WB_MEM
+  assign wb_mux_in[2][31:0] = wb_pc_plus4[31:0];    // WB_PC4
+  assign wb_mux_in[3][31:0] = 32'd0;                // Not used
+
   mux # (
     .DATA_WIDTH ( 32 ),
     .SEL_WIDTH  ( 2  )
   ) u_wb_mux (
-    .in  ( {32'd0, wb_pc_plus4[31:0], dmem_load_data[31:0], wb_alu_result[31:0]} ),
-    .sel ( wb_wb_sel[1:0]                                                        ),
-    .out ( wb_data[31:0]                                                         )
+    .in  ( wb_mux_in      ),
+    .sel ( wb_wb_sel[1:0] ),
+    .out ( wb_data[31:0]  )
   );
 
   assign illegal = wb_illegal;

@@ -105,16 +105,23 @@ module rv32_dmem # (
   logic [2:0] funct3_q;
   logic [1:0] offset_q;
 
+  logic [5:0] load_info;   // What the load still needs
+  logic [5:0] load_info_q; // The same signals, one clock edge later
+
+  assign load_info[5:0] = {mem_read, funct3[2:0], offset[1:0]};
+
   dff # (
     .FLOP_WIDTH  ( 6    ),
     .RESET_VALUE ( 6'd0 )
   ) u_load_info (
-    .clk   ( clk                                       ),
-    .rst_n ( rst_n                                     ),
-    .en    ( 1'b1                                      ),
-    .d     ( {mem_read, funct3[2:0], offset[1:0]}       ),
-    .q     ( {mem_read_q, funct3_q[2:0], offset_q[1:0]} )
+    .clk   ( clk              ),
+    .rst_n ( rst_n            ),
+    .en    ( 1'b1             ),
+    .d     ( load_info[5:0]   ),
+    .q     ( load_info_q[5:0] )
   );
+
+  assign {mem_read_q, funct3_q[2:0], offset_q[1:0]} = load_info_q[5:0];
 
   // Logic 5: Load select
   // Picks the byte or halfword that offset_q points to.

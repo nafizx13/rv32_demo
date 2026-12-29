@@ -40,16 +40,23 @@ module rv32_retire_pipe (
   logic        ex_valid;
   logic [31:0] ex_instr;
 
+  logic [32:0] ex_info;   // What goes to execute
+  logic [32:0] ex_info_q; // The same signals, one clock edge later
+
+  assign ex_info[32:0] = {~ex_bubble, id_instr[31:0]};
+
   dff # (
-    .FLOP_WIDTH  ( 33 ),
+    .FLOP_WIDTH  ( 33    ),
     .RESET_VALUE ( 33'd0 )
   ) u_ex (
-    .clk   ( clk   ),
-    .rst_n ( rst_n ),
-    .en    ( 1'b1  ),
-    .d     ( {~ex_bubble, id_instr[31:0]} ),
-    .q     ( {ex_valid, ex_instr[31:0]} )
+    .clk   ( clk             ),
+    .rst_n ( rst_n           ),
+    .en    ( 1'b1            ),
+    .d     ( ex_info[32:0]   ),
+    .q     ( ex_info_q[32:0] )
   );
+
+  assign {ex_valid, ex_instr[31:0]} = ex_info_q[32:0];
 
   // Logic 2: Execute to memory
   logic        mem_valid;
@@ -57,30 +64,47 @@ module rv32_retire_pipe (
   logic [31:0] mem_pc;
   logic [31:0] mem_next_pc;
 
+  logic [96:0] mem_info;   // What goes to memory
+  logic [96:0] mem_info_q; // The same signals, one clock edge later
+
+  assign mem_info[96:0] = {ex_valid, ex_instr[31:0], ex_pc[31:0],
+                           ex_next_pc[31:0]};
+
   dff # (
-    .FLOP_WIDTH  ( 97 ),
+    .FLOP_WIDTH  ( 97    ),
     .RESET_VALUE ( 97'd0 )
   ) u_mem (
-    .clk   ( clk   ),
-    .rst_n ( rst_n ),
-    .en    ( 1'b1  ),
-    .d     ( {ex_valid, ex_instr[31:0], ex_pc[31:0], ex_next_pc[31:0]} ),
-    .q     ( {mem_valid, mem_instr[31:0], mem_pc[31:0], mem_next_pc[31:0]} )
+    .clk   ( clk              ),
+    .rst_n ( rst_n            ),
+    .en    ( 1'b1             ),
+    .d     ( mem_info[96:0]   ),
+    .q     ( mem_info_q[96:0] )
   );
 
+  assign {mem_valid, mem_instr[31:0], mem_pc[31:0], mem_next_pc[31:0]} = mem_info_q[96:0];
+
   // Logic 3: Memory to write-back
+  logic [161:0] wb_info;   // What goes to write-back
+  logic [161:0] wb_info_q; // The same signals, one clock edge later
+
+  assign wb_info[161:0] = {mem_valid, mem_instr[31:0], mem_pc[31:0],
+                           mem_next_pc[31:0], mem_write, mem_addr[31:0],
+                           mem_store_data[31:0]};
+
   dff # (
-    .FLOP_WIDTH  ( 162 ),
+    .FLOP_WIDTH  ( 162    ),
     .RESET_VALUE ( 162'd0 )
   ) u_wb (
-    .clk   ( clk   ),
-    .rst_n ( rst_n ),
-    .en    ( 1'b1  ),
-    .d     ( {mem_valid, mem_instr[31:0], mem_pc[31:0], mem_next_pc[31:0],
-              mem_write, mem_addr[31:0], mem_store_data[31:0]} ),
-    .q     ( {retire_valid, retire_instr[31:0], retire_pc[31:0], retire_next_pc[31:0],
-              retire_mem_write, retire_mem_addr[31:0], retire_mem_data[31:0]} )
+    .clk   ( clk              ),
+    .rst_n ( rst_n            ),
+    .en    ( 1'b1             ),
+    .d     ( wb_info[161:0]   ),
+    .q     ( wb_info_q[161:0] )
   );
+
+  assign {retire_valid, retire_instr[31:0], retire_pc[31:0],
+          retire_next_pc[31:0], retire_mem_write, retire_mem_addr[31:0],
+          retire_mem_data[31:0]} = wb_info_q[161:0];
 
   // Logic 4: Register write
   // Already in write-back, so no flops are needed.

@@ -49,6 +49,8 @@ commands, limits and roadmap.
   write enable inside the `ram` macro, which needs it to become block RAM. No nested `?:`;
   split it into wires
 - Write bit widths on both sides of every assignment
+- No `{ }` and no logic inside a port connection. First assign a new, named signal, then
+  instantiate with that signal
 - `casez` always has a `default` that drives `'bx`
 - FSM: states as `localparam`, state register as an instantiated `dff`, outputs with
   `assign`

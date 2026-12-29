@@ -22,28 +22,39 @@ module rv32_if_id_reg (
   // Logic 1: Valid bit
   // 0 means that decode is empty: after reset, and after a taken jump. An empty
   // stage must not write a register or memory, or jump.
+  logic valid;
+
+  assign valid = ~flush;
+
   dff # (
-    .FLOP_WIDTH  ( 1 ),
+    .FLOP_WIDTH  ( 1    ),
     .RESET_VALUE ( 1'd0 )
   ) u_valid (
-    .clk   ( clk   ),
-    .rst_n ( rst_n ),
-    .en    ( en    ),
-    .d     ( ~flush   ),
+    .clk   ( clk      ),
+    .rst_n ( rst_n    ),
+    .en    ( en       ),
+    .d     ( valid    ),
     .q     ( id_valid )
   );
 
   // Logic 2: Addresses
   // PC for auipc, branches and jal. PC + 4 for the return address of jal and jalr.
+  logic [63:0] data;   // Both addresses together
+  logic [63:0] data_q; // The same signals, one clock edge later
+
+  assign data[63:0] = {if_pc[31:0], if_pc_plus4[31:0]};
+
   dff # (
-    .FLOP_WIDTH  ( 64 ),
+    .FLOP_WIDTH  ( 64    ),
     .RESET_VALUE ( 64'd0 )
   ) u_data (
-    .clk   ( clk   ),
-    .rst_n ( rst_n ),
-    .en    ( en    ),
-    .d     ( {if_pc[31:0], if_pc_plus4[31:0]} ),
-    .q     ( {id_pc[31:0], id_pc_plus4[31:0]} )
+    .clk   ( clk          ),
+    .rst_n ( rst_n        ),
+    .en    ( en           ),
+    .d     ( data[63:0]   ),
+    .q     ( data_q[63:0] )
   );
+
+  assign {id_pc[31:0], id_pc_plus4[31:0]} = data_q[63:0];
 
 endmodule

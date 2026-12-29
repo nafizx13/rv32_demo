@@ -25,29 +25,42 @@ module rv32_mem_wb_reg (
 );
 
   // Logic 1: Signals that can change something
+  logic [1:0] control;   // All control signals together
+  logic [1:0] control_q; // The same signals, one clock edge later
+
+  assign control[1:0] = {mem_reg_write, mem_illegal};
+
   dff # (
-    .FLOP_WIDTH  ( 2 ),
+    .FLOP_WIDTH  ( 2    ),
     .RESET_VALUE ( 2'd0 )
   ) u_control (
-    .clk   ( clk   ),
-    .rst_n ( rst_n ),
-    .en    ( 1'b1  ),
-    .d     ( {mem_reg_write, mem_illegal} ),
-    .q     ( {wb_reg_write, wb_illegal} )
+    .clk   ( clk            ),
+    .rst_n ( rst_n          ),
+    .en    ( 1'b1           ),
+    .d     ( control[1:0]   ),
+    .q     ( control_q[1:0] )
   );
 
+  assign {wb_reg_write, wb_illegal} = control_q[1:0];
+
   // Logic 2: Everything else
+  logic [70:0] data;   // All other signals together
+  logic [70:0] data_q; // The same signals, one clock edge later
+
+  assign data[70:0] = {mem_wb_sel[1:0], mem_rd[4:0], mem_pc_plus4[31:0],
+                       mem_alu_result[31:0]};
+
   dff # (
-    .FLOP_WIDTH  ( 71 ),
+    .FLOP_WIDTH  ( 71    ),
     .RESET_VALUE ( 71'd0 )
   ) u_data (
-    .clk   ( clk   ),
-    .rst_n ( rst_n ),
-    .en    ( 1'b1  ),
-    .d     ( {mem_wb_sel[1:0], mem_rd[4:0], mem_pc_plus4[31:0],
-              mem_alu_result[31:0]} ),
-    .q     ( {wb_wb_sel[1:0], wb_rd[4:0], wb_pc_plus4[31:0],
-              wb_alu_result[31:0]} )
+    .clk   ( clk          ),
+    .rst_n ( rst_n        ),
+    .en    ( 1'b1         ),
+    .d     ( data[70:0]   ),
+    .q     ( data_q[70:0] )
   );
+
+  assign {wb_wb_sel[1:0], wb_rd[4:0], wb_pc_plus4[31:0], wb_alu_result[31:0]} = data_q[70:0];
 
 endmodule

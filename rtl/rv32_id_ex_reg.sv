@@ -50,37 +50,50 @@ module rv32_id_ex_reg (
   // Logic 1: Signals that can change something
   // A bubble sets them to 0, so the instruction cannot write a register or memory,
   // cannot jump, and is not reported as illegal.
+  logic [5:0] control;   // All control signals together
+  logic [5:0] control_q; // The same signals, one clock edge later
+
+  assign control[5:0] = {id_reg_write, id_mem_read, id_mem_write, id_branch,
+                         id_jump, id_illegal}
+                        & {6{~bubble}};
+
   dff # (
-    .FLOP_WIDTH  ( 6 ),
+    .FLOP_WIDTH  ( 6    ),
     .RESET_VALUE ( 6'd0 )
   ) u_control (
-    .clk   ( clk   ),
-    .rst_n ( rst_n ),
-    .en    ( 1'b1  ),
-    .d     ( {id_reg_write & ~bubble, id_mem_read & ~bubble,
-              id_mem_write & ~bubble, id_branch & ~bubble, id_jump & ~bubble,
-              id_illegal & ~bubble} ),
-    .q     ( {ex_reg_write, ex_mem_read, ex_mem_write, ex_branch, ex_jump,
-              ex_illegal} )
+    .clk   ( clk            ),
+    .rst_n ( rst_n          ),
+    .en    ( 1'b1           ),
+    .d     ( control[5:0]   ),
+    .q     ( control_q[5:0] )
   );
+
+  assign {ex_reg_write, ex_mem_read, ex_mem_write, ex_branch, ex_jump,
+          ex_illegal} = control_q[5:0];
 
   // Logic 2: Everything else
   // In a bubble these values are not used, so they need no special case.
+  logic [176:0] data;   // All other signals together
+  logic [176:0] data_q; // The same signals, one clock edge later
+
+  assign data[176:0] = {id_alu_a_sel[1:0], id_alu_b_sel, id_alu_op[3:0],
+                        id_wb_sel[1:0], id_funct3[2:0], id_rd[4:0],
+                        id_pc[31:0], id_pc_plus4[31:0], id_rs1_data[31:0],
+                        id_rs2_data[31:0], id_imm[31:0]};
+
   dff # (
-    .FLOP_WIDTH  ( 177 ),
+    .FLOP_WIDTH  ( 177    ),
     .RESET_VALUE ( 177'd0 )
   ) u_data (
-    .clk   ( clk   ),
-    .rst_n ( rst_n ),
-    .en    ( 1'b1  ),
-    .d     ( {id_alu_a_sel[1:0], id_alu_b_sel, id_alu_op[3:0],
-              id_wb_sel[1:0], id_funct3[2:0], id_rd[4:0], id_pc[31:0],
-              id_pc_plus4[31:0], id_rs1_data[31:0], id_rs2_data[31:0],
-              id_imm[31:0]} ),
-    .q     ( {ex_alu_a_sel[1:0], ex_alu_b_sel, ex_alu_op[3:0],
-              ex_wb_sel[1:0], ex_funct3[2:0], ex_rd[4:0], ex_pc[31:0],
-              ex_pc_plus4[31:0], ex_rs1_data[31:0], ex_rs2_data[31:0],
-              ex_imm[31:0]} )
+    .clk   ( clk           ),
+    .rst_n ( rst_n         ),
+    .en    ( 1'b1          ),
+    .d     ( data[176:0]   ),
+    .q     ( data_q[176:0] )
   );
+
+  assign {ex_alu_a_sel[1:0], ex_alu_b_sel, ex_alu_op[3:0], ex_wb_sel[1:0],
+          ex_funct3[2:0], ex_rd[4:0], ex_pc[31:0], ex_pc_plus4[31:0],
+          ex_rs1_data[31:0], ex_rs2_data[31:0], ex_imm[31:0]} = data_q[176:0];
 
 endmodule
