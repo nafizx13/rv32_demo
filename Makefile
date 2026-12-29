@@ -59,7 +59,7 @@ test: build/sim.out | logs
 	@cp $(HEX) build/program.hex
 	@cd build && vvp sim.out > test.log 2>&1; true
 	@cp build/test.log logs/$(basename $(notdir $(HEX))).log
-	@grep -E "ERROR|Coverage|Not used|taken" build/test.log | grep -v " ok " || true
+	@grep -E "ERROR|Coverage|Not used|taken" build/test.log | grep -vE " ok |^-- " || true
 	@grep -q "TEST PASSED" build/test.log || { tail -5 build/test.log; $(FAILED); }
 	@echo "$(HEX): $$(grep 'TEST PASSED' build/test.log)"
 

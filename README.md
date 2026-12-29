@@ -37,7 +37,7 @@ Then, in this folder:
 | `make clean` | Deletes `build/`, keeps `logs/` |
 
 Every test keeps its log in `logs/`: start with `logs/summary.log`, then open for example
-`logs/full_test.log` for each cycle. The next run replaces them, and git keeps the old
+`logs/full_test.log`, which shows the assembly line and the result of each cycle. The next run replaces them, and git keeps the old
 versions. Waveforms go to `build/`.
 
 ## Files

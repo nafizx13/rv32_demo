@@ -353,9 +353,63 @@ module testbench;
     end
   endtask
 
-  task print_cycle;
+  // --------------------------------------------------------------------------
+  // Assembly text for the log, from the comments that make_hex.py writes in
+  // program.hex. It is only printed, never used in a check. An instruction
+  // without a comment is printed with its name only.
+  //   00500093 // 0000  label:  addi x1, x0, 5               x1 = 5
+  //   column:     12    18      26                           55
+  // --------------------------------------------------------------------------
+  string m_asm     [0:1023]; // Label and assembly of each instruction
+  string m_section [0:1023]; // Title of the section it belongs to
+  string last_section;       // Last title that was printed
+
+  task load_assembly;
+    integer      file;
+    integer      k;
+    logic [31:0] code;
+    logic [31:0] adr;
+    logic [1600:1] raw;         // One line of the file. Icarus cannot read into a string
+    string       line;
+    string       section;
+    logic        after_empty; // The line before this one was empty
     begin
-      $write("%5d  %08x  %08x  %-7s  ", cycle, e_pc, e_instr, e_name);
+      for (k = 0; k < 1024; k = k + 1) begin
+        m_asm[k]     = "";
+        m_section[k] = "";
+      end
+      section      = "";
+      last_section = "";
+      after_empty  = 1'b0;
+      file = $fopen("program.hex", "r");
+      while (file != 0 && $fgets(raw, file) != 0) begin
+        line = $sformatf("%0s", raw);
+        // Remove the line end: \n, or \015 and \n in a file made on Windows
+        if (line.len() > 0 && line.substr(line.len() - 1, line.len() - 1) == "\n") line = line.substr(0, line.len() - 2);
+        if (line.len() > 0 && line.substr(line.len() - 1, line.len() - 1) == "\015") line = line.substr(0, line.len() - 2);
+        if (line.len() > 3 && line.substr(0, 2) == "// ") begin
+          if (after_empty) section = line.substr(3, line.len() - 1); // A title follows an empty line
+        end
+        else if (line.len() > 18 && $sscanf(line, "%h // %h", code, adr) == 2) begin
+          m_asm[adr[11:2]]     = line.substr(18, (line.len() > 54) ? 53 : line.len() - 1);
+          m_section[adr[11:2]] = section;
+        end
+        after_empty = (line.len() == 0);
+      end
+      if (file != 0) $fclose(file);
+    end
+  endtask
+
+  task print_cycle;
+    string text;
+    begin
+      text = m_asm[e_pc[11:2]];
+      if (text == "") text = {"        ", e_name};
+      if (m_section[e_pc[11:2]] != last_section) begin
+        last_section = m_section[e_pc[11:2]];
+        $display("-- %s", last_section);
+      end
+      $write("%5d  %08x  %08x  %-36s  ", cycle, e_pc, e_instr, text);
       $write("%s", (errors == 0) ? "ok    " : "ERROR ");
       if (e_reg_write && e_rd != 5'd0) $write("x%0d = %0d ", e_rd, $signed(e_rd_value));
       if (e_mem_write)                 $write("memory[%0d] = %0d ", e_mem_addr, $signed(e_mem_value));
@@ -436,6 +490,7 @@ module testbench;
 
     // Load the model, and start both data memories at 0 so they can be compared
     $readmemh("program.hex", m_prog);
+    load_assembly;
     m_pc = 32'd0;
     for (i = 0; i < 32; i = i + 1)   m_x[i]   = 32'd0;
     for (i = 0; i < 4096; i = i + 1) m_mem[i] = 8'd0;
@@ -467,7 +522,7 @@ module testbench;
     rst_n = 1'b1;
 
     $display("");
-    $display("cycle  pc        instr     name     check expected result");
+    $display("cycle  pc        instr     label   assembly                      check expected result");
     while (!done) begin
       #1; // Middle of the cycle: all signals are stable
       cycle = cycle + 1;
