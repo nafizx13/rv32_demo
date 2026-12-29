@@ -5,6 +5,8 @@ SEEDS ?= 100
 
 RTL       := $(addprefix rtl/,$(shell cat rtl/files.f))
 TB        := tb/testbench.sv
+# The retire port is only for the testbenches. Synthesis does not define it.
+RETIRE    := -DRV32_RETIRE_PORT
 LINT_OFF  := -Wno-DECLFILENAME -Wno-MULTITOP -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
 
 .PHONY: help all lint test unit random wave hex synth clean
@@ -42,17 +44,21 @@ all: | logs
 	@tail -qn 1 logs/random.log >> logs/summary.log
 	@echo "ALL PASSED" | tee -a logs/summary.log
 
+# Two versions: with the retire port for simulation, and without it for synthesis
 lint: | logs
-	@echo "verilator --lint-only -Wall $(LINT_OFF) --top-module rv32_top $(RTL)" > logs/lint.log
-	@verilator --lint-only -Wall $(LINT_OFF) --top-module rv32_top $(RTL) >> logs/lint.log 2>&1 \
-	  || { echo "LINT FAILED" >> logs/lint.log; cat logs/lint.log; $(FAILED); }
+	@rm -f logs/lint.log
+	@for port in "$(RETIRE)" ""; do \
+	  cmd="verilator --lint-only -Wall $$port $(LINT_OFF) --top-module rv32_top $(RTL)"; \
+	  echo "$$cmd" >> logs/lint.log; \
+	  $$cmd >> logs/lint.log 2>&1 || { echo "LINT FAILED" >> logs/lint.log; cat logs/lint.log; $(FAILED); }; \
+	done
 	@echo "LINT PASSED" | tee -a logs/lint.log
 
 build logs:
 	@mkdir -p $@
 
 build/sim.out: $(RTL) $(TB) | build
-	iverilog -g2012 -s testbench -o $@ $(RTL) $(TB)
+	iverilog -g2012 $(RETIRE) -s testbench -o $@ $(RTL) $(TB)
 
 # The full log is kept in logs/, named after the program. Only the end is printed.
 test: build/sim.out | logs

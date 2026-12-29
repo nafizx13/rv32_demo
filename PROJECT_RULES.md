@@ -87,7 +87,8 @@ commands, limits and roadmap.
   test pass
 - A pass covers only the instructions the program uses. Check the coverage report
 - After changing a test, plant a bug in a copy of the RTL and make sure the test fails
-- The testbenches check the `retire_` outputs of `rv32_top` when `retire_valid` = 1. Inside
+- The testbenches check the `retire_` outputs of `rv32_top` when `retire_valid` = 1. The
+  port exists only with `RV32_RETIRE_PORT` defined, and the CPU must never use it. Inside
   the CPU they only look at the registers (`dut.u_core.u_regfile.regs`) and the RAMs of
   `rv32_dmem`. Update these paths when an instance is renamed
 - `.hex` files in `programs/` are generated. Edit the `.s` file and run `make hex`

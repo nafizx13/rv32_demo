@@ -78,7 +78,9 @@ Every instruction does all of this in one clock cycle:
 
 The `retire_` outputs of `rv32_top` report every finished instruction: its address, the
 register or memory it writes, and the next address. The testbenches check this port, so
-they also work for a CPU that needs more than one cycle for an instruction.
+they also work for a CPU that needs more than one cycle for an instruction. The CPU itself
+does not need it: the port exists only when `RV32_RETIRE_PORT` is defined, which the
+Makefile does for simulation but not for synthesis.
 
 Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 
@@ -89,7 +91,7 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
 - Random test: 1,000 programs, 403,215 instructions, no differences
 - `full_test.hex` and the random test each found all 29 bugs that were planted on purpose
 - Synthesis for Xilinx 7-series with Yosys: 1,637 LUTs and 1,024 flops for
-  `rv32_core`, no latches (measured before the retire port was added)
+  `rv32_core`, no latches
 
 Not tested yet: the official RISC-V tests (they need Stage 3), and real hardware.
 

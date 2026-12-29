@@ -5,8 +5,9 @@
 // Description :
 //   Connects the CPU to its instruction and data memories. The program starts
 //   when rst_n goes to 1.
-//   pc and illegal are outputs so that the CPU can be watched from outside. The
-//   retire_ outputs report every finished instruction to the testbenches.
+//   pc and illegal are outputs so that the CPU can be watched from outside.
+//   The retire_ outputs exist only when RV32_RETIRE_PORT is defined. They report
+//   every finished instruction to the testbenches.
 //------------------------------------------------------------------------------
 module rv32_top # (
   parameter IMEM_WORD_ADDR_WIDTH = 10,
@@ -16,7 +17,7 @@ module rv32_top # (
   input  logic        clk,              // Clock
   input  logic        rst_n,            // Active-low asynchronous reset
   output logic [31:0] pc,               // Address of the current instruction
-  output logic        illegal,          // Current instruction is not valid
+`ifdef RV32_RETIRE_PORT
   output logic        retire_valid,     // An instruction finishes in this cycle
   output logic [31:0] retire_pc,        // Its address
   output logic [31:0] retire_instr,     // The instruction itself
@@ -27,7 +28,9 @@ module rv32_top # (
   output logic [31:0] retire_rd_data,   // Value written to the register
   output logic        retire_mem_write, // It is a store
   output logic [31:0] retire_mem_addr,  // Store address
-  output logic [31:0] retire_mem_data   // Value of rs2, to be stored
+  output logic [31:0] retire_mem_data,  // Value of rs2, to be stored
+`endif
+  output logic        illegal           // Current instruction is not valid
 );
 
   logic [31:0] imem_instr;
@@ -51,7 +54,7 @@ module rv32_top # (
     .dmem_addr        ( dmem_addr[31:0]        ),
     .dmem_store_data  ( dmem_store_data[31:0]  ),
     .dmem_load_data   ( dmem_load_data[31:0]   ),
-    .illegal          ( illegal                ),
+`ifdef RV32_RETIRE_PORT
     .retire_valid     ( retire_valid           ),
     .retire_pc        ( retire_pc[31:0]        ),
     .retire_instr     ( retire_instr[31:0]     ),
@@ -62,7 +65,9 @@ module rv32_top # (
     .retire_rd_data   ( retire_rd_data[31:0]   ),
     .retire_mem_write ( retire_mem_write       ),
     .retire_mem_addr  ( retire_mem_addr[31:0]  ),
-    .retire_mem_data  ( retire_mem_data[31:0]  )
+    .retire_mem_data  ( retire_mem_data[31:0]  ),
+`endif
+    .illegal          ( illegal                )
   );
 
   rv32_imem # (

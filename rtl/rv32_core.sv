@@ -10,7 +10,8 @@
 //   and data memories are outside, connected through the imem_ and dmem_ ports.
 //   An illegal instruction sets illegal = 1, changes nothing, and the CPU
 //   continues at PC + 4. Traps are added in Stage 3.
-//   The retire_ outputs report every finished instruction to the testbenches.
+//   The retire_ outputs exist only when RV32_RETIRE_PORT is defined. They report
+//   every finished instruction to the testbenches.
 //------------------------------------------------------------------------------
 module rv32_core
   import rv32_pkg::*;
@@ -27,7 +28,7 @@ module rv32_core
   output logic [31:0] dmem_addr,        // Load or store address
   output logic [31:0] dmem_store_data,  // Value to store
   input  logic [31:0] dmem_load_data,   // Loaded value
-  output logic        illegal,          // Current instruction is not valid
+`ifdef RV32_RETIRE_PORT
   output logic        retire_valid,     // An instruction finishes in this cycle
   output logic [31:0] retire_pc,        // Its address
   output logic [31:0] retire_instr,     // The instruction itself
@@ -38,7 +39,9 @@ module rv32_core
   output logic [31:0] retire_rd_data,   // Value written to the register
   output logic        retire_mem_write, // It is a store
   output logic [31:0] retire_mem_addr,  // Store address
-  output logic [31:0] retire_mem_data   // Value of rs2, to be stored
+  output logic [31:0] retire_mem_data,  // Value of rs2, to be stored
+`endif
+  output logic        illegal           // Current instruction is not valid
 );
 
   // Logic 1: Program counter
@@ -216,7 +219,10 @@ module rv32_core
     .out ( wb_data[31:0]                                                   )
   );
 
+`ifdef RV32_RETIRE_PORT
   // Logic 9: Retire port
+  // Only for simulation: the CPU itself does not use it, and it does not exist
+  // unless RV32_RETIRE_PORT is defined.
   // Reports the instruction that finishes in this cycle. The testbenches check
   // this port, so they do not need to know how many cycles an instruction takes.
   // In a single-cycle CPU one instruction finishes in every cycle, so
@@ -232,5 +238,6 @@ module rv32_core
   assign retire_mem_write      = dmem_write;
   assign retire_mem_addr[31:0] = dmem_addr[31:0];
   assign retire_mem_data[31:0] = dmem_store_data[31:0];
+`endif
 
 endmodule

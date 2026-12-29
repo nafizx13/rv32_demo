@@ -7,7 +7,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 MODEL=$ROOT/random_test/rv32_model.py
 mkdir -p "$ROOT/build/random" && cd "$ROOT/build/random" || exit 1
 
-(cd "$ROOT/rtl" && iverilog -g2012 -s rv32_top_tb -o ../build/random/sim.out \
+(cd "$ROOT/rtl" && iverilog -g2012 -DRV32_RETIRE_PORT -s rv32_top_tb -o ../build/random/sim.out \
   $(cat files.f) ../random_test/rv32_top_tb.sv) || exit 1
 
 TOTAL=0
