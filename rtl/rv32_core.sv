@@ -239,8 +239,10 @@ module rv32_core
     .rs2_data ( id_rs2_data[31:0] )
   );
 
-  // Logic 5: Hazard unit
-  // Looks for loads in execute and memory that the instruction in decode needs.
+  // Logic 5: Decode, hazard unit and forward unit
+  // Both compare the source registers of the instruction in decode with the destination
+  // of the older ones. The hazard unit looks for loads: then the instruction waits. The
+  // forward unit finds out where execute will get its values from.
   logic        ex_reg_write;
   logic        ex_mem_read;
   logic        ex_mem_write;
@@ -260,7 +262,10 @@ module rv32_core
   logic [2:0]  ex_funct3;
   logic [4:0]  ex_rd;
   logic [4:0]  ex_rs1;
-  logic [4:0]  ex_rs2;
+  logic [1:0]  id_rs1_sel;
+  logic [1:0]  id_rs2_sel;
+  logic [1:0]  ex_rs1_sel;
+  logic [1:0]  ex_rs2_sel;
   logic [31:0] ex_pc;
   logic [31:0] ex_pc_plus4;
   logic [31:0] ex_rs1_data;
@@ -295,6 +300,17 @@ module rv32_core
     .ex_bubble    ( ex_bubble    )
   );
 
+  rv32_forward_unit u_forward_unit (
+    .id_rs1        ( id_rs1[4:0]     ),
+    .id_rs2        ( id_rs2[4:0]     ),
+    .ex_reg_write  ( ex_reg_write    ),
+    .ex_rd         ( ex_rd[4:0]      ),
+    .mem_reg_write ( mem_reg_write   ),
+    .mem_rd        ( mem_rd[4:0]     ),
+    .id_rs1_sel    ( id_rs1_sel[1:0] ),
+    .id_rs2_sel    ( id_rs2_sel[1:0] )
+  );
+
   // Logic 6: Decode to execute
   rv32_id_ex_reg u_id_ex_reg (
     .clk          ( clk               ),
@@ -319,7 +335,8 @@ module rv32_core
     .id_funct3    ( id_funct3[2:0]    ),
     .id_rd        ( id_rd[4:0]        ),
     .id_rs1       ( id_rs1[4:0]       ),
-    .id_rs2       ( id_rs2[4:0]       ),
+    .id_rs1_sel   ( id_rs1_sel[1:0]   ),
+    .id_rs2_sel   ( id_rs2_sel[1:0]   ),
     .id_pc        ( id_pc[31:0]       ),
     .id_pc_plus4  ( id_pc_plus4[31:0] ),
     .id_rs1_data  ( id_rs1_data[31:0] ),
@@ -344,7 +361,8 @@ module rv32_core
     .ex_funct3    ( ex_funct3[2:0]    ),
     .ex_rd        ( ex_rd[4:0]        ),
     .ex_rs1       ( ex_rs1[4:0]       ),
-    .ex_rs2       ( ex_rs2[4:0]       ),
+    .ex_rs1_sel   ( ex_rs1_sel[1:0]   ),
+    .ex_rs2_sel   ( ex_rs2_sel[1:0]   ),
     .ex_pc        ( ex_pc[31:0]       ),
     .ex_pc_plus4  ( ex_pc_plus4[31:0] ),
     .ex_rs1_data  ( ex_rs1_data[31:0] ),
@@ -353,28 +371,15 @@ module rv32_core
   );
 
   // Logic 7: Execute, forwarding
-  // Two muxes choose the newest value of rs1 and rs2. Only ALU results are
-  // forwarded. That is enough:
+  // Two muxes choose the newest value of rs1 and rs2. Decode has already found out
+  // where it is (Logic 5). Only ALU results are forwarded. That is enough:
   // - Loaded value: the instruction that needs it waits in decode (Logic 5)
   // - PC + 4 of a jal or jalr: the two instructions after a taken jump are thrown
   //   away, so nobody needs it before it can be read from the register file
-  logic [1:0]       ex_rs1_sel;
-  logic [1:0]       ex_rs2_sel;
   logic [3:0][31:0] rs1_mux_in;
   logic [3:0][31:0] rs2_mux_in;
   logic [31:0]      ex_rs1_value; // Newest value of rs1
   logic [31:0]      ex_rs2_value; // Newest value of rs2
-
-  rv32_forward_unit u_forward_unit (
-    .ex_rs1        ( ex_rs1[4:0]     ),
-    .ex_rs2        ( ex_rs2[4:0]     ),
-    .mem_reg_write ( mem_reg_write   ),
-    .mem_rd        ( mem_rd[4:0]     ),
-    .wb_reg_write  ( wb_reg_write    ),
-    .wb_rd         ( wb_rd[4:0]      ),
-    .ex_rs1_sel    ( ex_rs1_sel[1:0] ),
-    .ex_rs2_sel    ( ex_rs2_sel[1:0] )
-  );
 
   assign rs1_mux_in[0][31:0] = ex_rs1_data[31:0];    // FWD_REG
   assign rs1_mux_in[1][31:0] = mem_alu_result[31:0]; // FWD_MEM

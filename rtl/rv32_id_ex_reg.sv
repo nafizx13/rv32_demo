@@ -29,8 +29,9 @@ module rv32_id_ex_reg (
   input  logic [1:0]  id_wb_sel,    // Value written to rd, WB_*
   input  logic [2:0]  id_funct3,    // Branch type, or load and store size
   input  logic [4:0]  id_rd,        // Destination register
-  input  logic [4:0]  id_rs1,       // First source register, for forwarding
-  input  logic [4:0]  id_rs2,       // Second source register, for forwarding
+  input  logic [4:0]  id_rs1,       // rs1 field, the constant of some CSR instructions
+  input  logic [1:0]  id_rs1_sel,   // Where rs1 will come from, FWD_*
+  input  logic [1:0]  id_rs2_sel,   // Where rs2 will come from, FWD_*
   input  logic [31:0] id_pc,        // Address of the instruction
   input  logic [31:0] id_pc_plus4,  // Address after it
   input  logic [31:0] id_rs1_data,  // Value of rs1
@@ -54,8 +55,9 @@ module rv32_id_ex_reg (
   output logic [1:0]  ex_wb_sel,    // Value written to rd, WB_*
   output logic [2:0]  ex_funct3,    // Branch type, or load and store size
   output logic [4:0]  ex_rd,        // Destination register
-  output logic [4:0]  ex_rs1,       // First source register, for forwarding
-  output logic [4:0]  ex_rs2,       // Second source register, for forwarding
+  output logic [4:0]  ex_rs1,       // rs1 field, the constant of some CSR instructions
+  output logic [1:0]  ex_rs1_sel,   // Where rs1 comes from, FWD_*
+  output logic [1:0]  ex_rs2_sel,   // Where rs2 comes from, FWD_*
   output logic [31:0] ex_pc,        // Address of the instruction
   output logic [31:0] ex_pc_plus4,  // Address after it
   output logic [31:0] ex_rs1_data,  // Value of rs1
@@ -91,28 +93,28 @@ module rv32_id_ex_reg (
 
   // Logic 2: Everything else
   // In a bubble these values are not used, so they need no special case.
-  logic [186:0] data;   // All other signals together
-  logic [186:0] data_q; // The same signals, one clock edge later
+  logic [185:0] data;   // All other signals together
+  logic [185:0] data_q; // The same signals, one clock edge later
 
-  assign data[186:0] = {id_alu_a_sel[1:0], id_alu_b_sel, id_alu_op[3:0],
+  assign data[185:0] = {id_alu_a_sel[1:0], id_alu_b_sel, id_alu_op[3:0],
                         id_wb_sel[1:0], id_funct3[2:0], id_rd[4:0],
-                        id_rs1[4:0], id_rs2[4:0], id_pc[31:0],
+                        id_rs1[4:0], id_rs1_sel[1:0], id_rs2_sel[1:0], id_pc[31:0],
                         id_pc_plus4[31:0], id_rs1_data[31:0],
                         id_rs2_data[31:0], id_imm[31:0]};
 
   dff # (
-    .FLOP_WIDTH  ( 187    ),
-    .RESET_VALUE ( 187'd0 )
+    .FLOP_WIDTH  ( 186    ),
+    .RESET_VALUE ( 186'd0 )
   ) u_data (
     .clk   ( clk           ),
     .rst_n ( rst_n         ),
     .en    ( en            ),
-    .d     ( data[186:0]   ),
-    .q     ( data_q[186:0] )
+    .d     ( data[185:0]   ),
+    .q     ( data_q[185:0] )
   );
 
   assign {ex_alu_a_sel[1:0], ex_alu_b_sel, ex_alu_op[3:0], ex_wb_sel[1:0],
-          ex_funct3[2:0], ex_rd[4:0], ex_rs1[4:0], ex_rs2[4:0], ex_pc[31:0],
-          ex_pc_plus4[31:0], ex_rs1_data[31:0], ex_rs2_data[31:0], ex_imm[31:0]} = data_q[186:0];
+          ex_funct3[2:0], ex_rd[4:0], ex_rs1[4:0], ex_rs1_sel[1:0], ex_rs2_sel[1:0], ex_pc[31:0],
+          ex_pc_plus4[31:0], ex_rs1_data[31:0], ex_rs2_data[31:0], ex_imm[31:0]} = data_q[185:0];
 
 endmodule

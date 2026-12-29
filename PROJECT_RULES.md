@@ -153,8 +153,11 @@ commands, limits and roadmap.
   instructions finish. Multiply and divide will use it too
 - `fetch_en` does not depend on `ex_redirect`, which is known late in the cycle. The PC is
   always enabled when execute moves, and during a stall its mux gives the old PC
-- To do after step 6: make execute shorter again, for example by deciding in decode where a
-  value will be forwarded from. The clock is 57 to 63 MHz
+- Decode decides where execute gets rs1 and rs2 from (`rv32_forward_unit`), and the answer goes
+  through ID/EX. In execute, comparing the register numbers first made the clock slow
+- The bits of a new instruction arrive late, because the memory needs 5.6 ns. So the stall
+  logic uses as few of them as possible: `uses_rs1` looks at opcode bits 6:2, and x0 is
+  checked at the load
 - `retire_trap` reports a trap to the testbenches. The output `trap` of `rv32_top` is for
   watching the CPU from outside
 - A misaligned load or store causes a trap

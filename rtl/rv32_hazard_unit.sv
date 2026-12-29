@@ -33,25 +33,30 @@ module rv32_hazard_unit (
 );
 
   // Logic 1: Which registers does the instruction in decode need?
-  // The decoder knows which source fields are real registers. x0 is always 0, so
-  // nobody waits for it.
+  // The decoder knows which source fields are real registers.
   logic needs_rs1;
   logic needs_rs2;
 
-  assign needs_rs1 = id_valid & id_uses_rs1 & (id_rs1[4:0] != 5'd0);
-  assign needs_rs2 = id_valid & id_uses_rs2 & (id_rs2[4:0] != 5'd0);
+  assign needs_rs1 = id_valid & id_uses_rs1;
+  assign needs_rs2 = id_valid & id_uses_rs2;
 
   // Logic 2: Is the register one that is being loaded?
+  // Nobody waits for x0, because it is always 0. This is checked at the load, not at the
+  // instruction in decode: the bits of a new instruction arrive late in the clock cycle.
   // If the instruction in execute overwrites a register that the one in memory is
   // loading, decode waits one cycle although it would not have to. That is rare,
   // and the result is still correct.
+  logic ex_loads;
+  logic mem_loads;
   logic rs1_loading;
   logic rs2_loading;
 
-  assign rs1_loading = (ex_mem_read  & (ex_rd[4:0]  == id_rs1[4:0]))
-                     | (mem_mem_read & (mem_rd[4:0] == id_rs1[4:0]));
-  assign rs2_loading = (ex_mem_read  & (ex_rd[4:0]  == id_rs2[4:0]))
-                     | (mem_mem_read & (mem_rd[4:0] == id_rs2[4:0]));
+  assign ex_loads    = ex_mem_read  & (ex_rd[4:0]  != 5'd0);
+  assign mem_loads   = mem_mem_read & (mem_rd[4:0] != 5'd0);
+  assign rs1_loading = (ex_loads  & (ex_rd[4:0]  == id_rs1[4:0]))
+                     | (mem_loads & (mem_rd[4:0] == id_rs1[4:0]));
+  assign rs2_loading = (ex_loads  & (ex_rd[4:0]  == id_rs2[4:0]))
+                     | (mem_loads & (mem_rd[4:0] == id_rs2[4:0]));
 
   // Logic 3: Stall
   assign id_stall = (needs_rs1 & rs1_loading) | (needs_rs2 & rs2_loading);

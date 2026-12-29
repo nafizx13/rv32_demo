@@ -66,14 +66,15 @@ next run replaces them, and git keeps the old versions. Waveforms go to `build/`
 Up to five instructions are in progress at once, one in each stage:
 
     Fetch      PC -> rv32_imem
-    Decode     rv32_instruction_decoder, rv32_regfile (read), rv32_imm_gen, rv32_hazard_unit
-    Execute    rv32_forward_unit, rv32_alu, rv32_csr, rv32_branch_unit, rv32_trap_unit
+    Decode     rv32_instruction_decoder, rv32_regfile (read), rv32_imm_gen, rv32_hazard_unit,
+               rv32_forward_unit
+    Execute    rv32_alu, rv32_csr, rv32_branch_unit, rv32_trap_unit
     Memory     rv32_dmem
     Write-back write-back mux -> rv32_regfile (write)
 
-- **Forwarding:** execute takes a new ALU result directly from the instruction in memory or in
-  write-back. If that instruction is 3 ahead, the register file passes the value on
-  (bypass).
+- **Forwarding:** decode finds out where the newest value of a register will be, and execute
+  takes a new ALU result directly from the instruction in memory or in write-back. If that
+  instruction is 3 ahead, the register file passes the value on (bypass).
 - **Stall:** a loaded value is not forwarded to the ALU, because memory and ALU in one cycle
   would make the clock slow. An instruction that needs it waits in decode until the load is
   in write-back: 2 cycles directly after the load, 1 cycle if one instruction is between.
@@ -106,7 +107,7 @@ Up to five instructions are in progress at once, one in each stage:
 | `rv32_trap_unit` | Finds traps, and decides where the PC goes next |
 | `rv32_csr` | Special registers for machine mode (CSRs), and two counters |
 | `rv32_hazard_unit` | Decides when to wait and which instructions to throw away |
-| `rv32_forward_unit` | Finds the newest value of rs1 and rs2 for execute |
+| `rv32_forward_unit` | Finds out where the newest value of rs1 and rs2 will be |
 | `rv32_if_id_reg`, `rv32_id_ex_reg` | Pipeline registers after fetch and after decode |
 | `rv32_ex_mem_reg`, `rv32_mem_wb_reg` | Pipeline registers after execute and after memory |
 | `rv32_retire_pipe` | Reports finished instructions, only for simulation |
@@ -152,9 +153,9 @@ Every file explains its logic in numbered comments ("Logic 1", "Logic 2"...).
   found all of them, `full_test.hex` with slow memories 15, but with fast memories only 1
 - In 102 random programs, the number of cycles was exactly as calculated (Stage 2, fast
   memories)
-- Speed: 57.4 to 62.7 MHz on a Lattice ECP5 FPGA with both memories (six runs of
+- Speed: 63.9 to 65.5 MHz on a Lattice ECP5 FPGA with both memories (six runs of
   nextpnr). The single-cycle CPU reached 27.6 MHz
-- Size: 4,178 LUTs, 1,761 flops and 6 block RAMs for both memories. No latches
+- Size: 3,972 LUTs, 1,760 flops and 6 block RAMs for both memories. No latches
 
 Not tested yet: real hardware.
 

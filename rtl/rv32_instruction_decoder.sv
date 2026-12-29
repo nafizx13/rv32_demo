@@ -209,14 +209,21 @@ module rv32_instruction_decoder
   assign wfi       = ok_wfi;
 
   // Logic 6: Which source registers are used
-  // Only the opcode decides, not legal: the hazard unit needs this early in the clock
-  // cycle. An illegal instruction may then wait for a register that it does not need,
-  // which does no harm.
+  // The hazard unit needs this early in the clock cycle, so it is as simple as possible:
+  // - Bits 1:0 of a valid opcode are always 11, so only bits 6:2 are compared
+  // - It does not depend on legal
+  // An illegal instruction may then wait for a register that it does not need, which does
+  // no harm.
   // The rs1 field of csrrwi, csrrsi and csrrci (funct3[2] = 1) is a constant.
-  assign uses_rs1 = is_op | is_op_imm
-                  | (opcode[6:0] == OPC_LOAD)   | (opcode[6:0] == OPC_STORE)
-                  | (opcode[6:0] == OPC_BRANCH) | (opcode[6:0] == OPC_JALR)
-                  | ((opcode[6:0] == OPC_SYSTEM) & ~funct3[2]);
-  assign uses_rs2 = is_op | (opcode[6:0] == OPC_STORE) | (opcode[6:0] == OPC_BRANCH);
+  logic [4:0] group; // Instruction group
+
+  assign group[4:0] = opcode[6:2];
+
+  assign uses_rs1 = (group[4:0] == OPC_OP[6:2])     | (group[4:0] == OPC_OP_IMM[6:2])
+                  | (group[4:0] == OPC_LOAD[6:2])   | (group[4:0] == OPC_STORE[6:2])
+                  | (group[4:0] == OPC_BRANCH[6:2]) | (group[4:0] == OPC_JALR[6:2])
+                  | ((group[4:0] == OPC_SYSTEM[6:2]) & ~funct3[2]);
+  assign uses_rs2 = (group[4:0] == OPC_OP[6:2])     | (group[4:0] == OPC_STORE[6:2])
+                  | (group[4:0] == OPC_BRANCH[6:2]);
 
 endmodule
