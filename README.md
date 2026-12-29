@@ -171,6 +171,8 @@ them. To see slow memories, remove the `//` in front of `` `define RV32_RANDOM_W
 - [Stage 1 microarchitecture](docs/RV32I%20CPU%20Stage%201%20microarchitecture.pdf):
   block diagrams, signals, waveforms and registers of every module. It describes the
   `stage1` version, without the retire port
+- [Stage 2 microarchitecture](docs/RV32I%20CPU%20Stage%202%20microarchitecture.pdf): the
+  same for the five-stage pipeline
 - [Why the CPU needs a pipeline](docs/Why%20the%20CPU%20needs%20a%20pipeline.pdf): measured
   clock speed, the longest path, and the bugs a pipeline must avoid.
   [Word version](docs/Why%20the%20CPU%20needs%20a%20pipeline.docx)
