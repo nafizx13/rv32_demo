@@ -251,6 +251,8 @@ them. To see slow memories, remove the `//` in front of `` `define RV32_RANDOM_W
   same for the five-stage pipeline
 - [Stage 3 microarchitecture](docs/RV32IM%20CPU%20Stage%203%20microarchitecture.pdf): the
   CPU as it is now, with traps, interrupts, CSRs, multiply and divide
+- [Understanding the CPU, sessions 1 to 3](docs/Understanding%20the%20CPU,%20sessions%201%20to%203.pdf):
+  follow single instructions through the pipeline, with code, waveforms and exercises
 - [Why the CPU needs a pipeline](docs/Why%20the%20CPU%20needs%20a%20pipeline.pdf): measured
   clock speed, the longest path, and the bugs a pipeline must avoid.
   [Word version](docs/Why%20the%20CPU%20needs%20a%20pipeline.docx)
